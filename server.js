@@ -83,7 +83,7 @@ function newCode() {
   return code;
 }
 const viewers = (room) => [room.host, ...room.outputs].filter(Boolean);
-const sourceList = (room) => [...room.sources.values()].map((s) => ({ id: s.id, slot: s.slot, name: s.name, kind: s.kind }));
+const sourceList = (room) => [...room.sources.values()].map((s) => ({ id: s.id, slot: s.slot, name: s.name, kind: s.kind, control: s.control }));
 function broadcastSources(room) {
   const msg = { type: 'sources', sources: sourceList(room) };
   viewers(room).forEach((v) => send(v, msg));
@@ -197,7 +197,7 @@ function join(ws, m, ip) {
     // 다른 사람이 예약 번호를 가져가면 이전 예약은 삭제
     for (const [c, n] of room.memory) if (n === slot && c !== client) room.memory.delete(c);
     room.memory.set(client, slot);
-    const source = { id: ws.id, ws, client, slot, name: String(m.name || '').trim().slice(0, 20) || `참가자 ${slot}`, kind: m.kind === 'camera' ? 'camera' : 'screen' };
+    const source = { id: ws.id, ws, client, slot, name: String(m.name || '').trim().slice(0, 20) || `참가자 ${slot}`, kind: m.kind === 'camera' ? 'camera' : 'screen', control: !!m.control };
     room.sources.set(ws.id, source);
     Object.assign(ws, { room, role: 'source' });
     send(ws, { type: 'joined', id: ws.id, slot, viewers: viewers(room).map((v) => ({ id: v.id, role: v.role })) });
@@ -220,7 +220,11 @@ wss.on('connection', (ws, req) => {
     const room = ws.room;
     if (!room) return;
     room.touched = Date.now();
-    if (m.type === 'signal') {
+    if (m.type === 'control') {
+      // 진행자와 공유자 사이에서만 오갑니다
+      const target = ws.role === 'source' ? (room.host?.id === m.to ? room.host : null) : room.sources.get(m.to)?.ws;
+      send(target, { type: 'control', from: ws.id, data: m.data });
+    } else if (m.type === 'signal') {
       // 공유자 <-> 수신 화면 사이의 메시지만 중계
       const target = ws.role === 'source' ? viewers(room).find((v) => v.id === m.to) : room.sources.get(m.to)?.ws;
       send(target, { type: 'signal', from: ws.id, data: m.data });

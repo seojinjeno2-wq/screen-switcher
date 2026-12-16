@@ -16,8 +16,8 @@
   <main class="board">
     <div class="stage-area">
       <div class="monitors">
-        <div class="monitor pvw"><div class="view"><div id="pvw"></div></div><div class="label" id="pvwLabel">PVW</div></div>
-        <div class="monitor pgm"><div class="view"><div id="pgm"></div></div><div class="label" id="pgmLabel">PGM</div></div>
+        <div class="monitor pvw"><div class="view"><canvas id="pvw"></canvas></div><div class="label" id="pvwLabel">PVW</div></div>
+        <div class="monitor pgm"><div class="view"><canvas id="pgm"></canvas></div><div class="label" id="pgmLabel">PGM</div></div>
       </div>
     </div>
     <div class="shotbar">
@@ -42,13 +42,39 @@
       <button id="addTitle">추가</button>
       <button id="clearTitles">모두 내리기</button>
     </div>
+
+    <h3>내 컴퓨터 소스 (카메라 · 캡처보드)</h3>
+    <div id="localList" class="titles" style="flex:none;max-height:140px"></div>
+    <div class="foot">
+      <select id="devices" aria-label="카메라 선택"></select>
+      <button id="addCam">넣기</button>
+      <button id="addScreen">내 화면</button>
+      <button id="addMovie">동영상 파일</button>
+      <label class="dim"><input type="checkbox" id="loopMovie" checked style="width:auto"> 반복</label>
+    </div>
+
     <h3>화면 효과 (송출 화면)</h3>
     <div class="fx"><button data-fx="gray">흑백</button><button data-fx="blur">흐리게</button><button data-fx="punch">확대</button><button data-fx="mirror">좌우 반전</button></div>
+
     <h3>스팅어 (전환용 WebM)</h3>
     <div class="foot">
       <button id="pickStinger">파일 선택</button>
       <select id="stingerCut" aria-label="화면이 바뀌는 시점"><option value="200">0.2초에 바뀜</option><option value="500">0.5초에 바뀜</option><option value="800">0.8초에 바뀜</option><option value="1200">1.2초에 바뀜</option></select>
       <span class="dim" id="stingerName">선택 안 됨</span>
+    </div>
+
+    <div id="castPanel" hidden>
+      <h3>방송 (OBS 없이 바로 송출)</h3>
+      <div class="cast">
+        <label for="rtmpUrl">서버 주소</label><input id="rtmpUrl" placeholder="rtmp://a.rtmp.youtube.com/live2">
+        <label for="rtmpKey">스트림 키</label><input id="rtmpKey" type="password" placeholder="유튜브에서 복사해 붙여넣기">
+        <label for="outSize">해상도</label>
+        <select id="outSize"><option>1920x1080</option><option>1280x720</option><option>854x480</option></select>
+        <label for="outFps">프레임</label><select id="outFps"><option>30</option><option>60</option><option>24</option></select>
+        <label for="outRate">화질 (kbps)</label><select id="outRate"><option>2500</option><option>4500</option><option>6000</option><option>9000</option><option>12000</option></select>
+        <label for="encoder">인코더</label><select id="encoder"></select>
+      </div>
+      <div class="foot"><button id="castBtn">방송 시작</button><span class="dim" id="castState"></span></div>
     </div>
   </aside>
 </div>
@@ -77,6 +103,15 @@
     <div class="keys" id="fields"></div>
     <button value="save">저장</button> <button value="cancel">취소</button> <button value="delete">삭제</button>
   </form>
+</dialog>
+<dialog id="remote" class="wide">
+  <b id="remoteName">컴퓨터 조종</b>
+  <p class="dim" id="remoteState"></p>
+  <video id="remoteVideo" autoplay muted playsinline tabindex="0"></video>
+  <div class="foot">
+    <input id="remoteText" placeholder="한글 등 글자를 여기에 치고 Enter">
+    <button id="remoteStop">조종 끝내기</button>
+  </div>
 </dialog>
 <script src="common.js"></script>
 <script src="switcher.js"></script>

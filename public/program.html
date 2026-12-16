@@ -1,9 +1,9 @@
 <!doctype html>
 <html lang="ko">
-<head><meta charset="utf-8"><title>PROGRAM</title><link rel="stylesheet" href="style.css">
-<style>html,body{width:100%;height:100%;overflow:hidden;background:#000}#pgm{width:100vw;height:100vh}</style></head>
+<head><meta charset="utf-8"><title>PROGRAM</title>
+<style>html,body{margin:0;width:100%;height:100%;overflow:hidden;background:#000}canvas{display:block;width:100%;height:100%}</style></head>
 <body>
-<div id="pgm"></div>
+<canvas id="pgm"></canvas>
 <script src="common.js"></script>
 <script>
 'use strict';
@@ -11,28 +11,60 @@ const q = new URLSearchParams(location.search);
 const blobs = new Map();
 function assetUrl(id) {
   if (!blobs.has(id)) {
-    const p = fetch(`/asset/${id}?code=${encodeURIComponent(q.get('room'))}`)
+    const p = fetch(`/asset/${id}?code=${encodeURIComponent(q.get('room') || '')}`)
       .then((r) => { if (!r.ok) throw new Error('missing'); return r.blob(); })
       .then((b) => URL.createObjectURL(b));
-    p.catch(() => blobs.delete(id)); // 아직 안 올라왔으면 다음에 다시 시도
+    p.catch(() => blobs.delete(id)); // 아직 안 올라왔으면 다음에 다시
     blobs.set(id, p);
   }
   return blobs.get(id);
 }
-const mixer = createMixer(document.getElementById('pgm'), { audio: true, assetUrl });
+const rec = window.desktop?.stream?.rec || null;
+const mixer = createMixer(document.getElementById('pgm'), {
+  audio: true, assetUrl,
+  width: rec ? rec.w : 1920, height: rec ? rec.h : 1080,
+});
 const streams = new Map();
 let sources = [], link, receiver;
-function apply(state, type = state.transition) {
-  if (state.stinger) assetUrl(state.stinger.asset).catch(() => {}); // 미리 받아 두기
+const attach = (id) => { const s = sources.find((x) => x.id === id); if (s && streams.has(id)) mixer.set(s.slot, streams.get(id)); };
+function apply(state, type) {
   mixer.apply(state);
-  mixer.take(state.pgm, type, state.duration, state.stinger);
+  mixer.take(state.pgm, type || state.transition, state.duration, state.stinger);
 }
-function attach(id) {
-  const s = sources.find((x) => x.id === id);
-  if (s && streams.has(id)) mixer.set(s.slot, streams.get(id));
+addEventListener('pointerdown', () => mixer.resume());
+function startRecording() {
+  const api = window.desktop.stream;
+  try {
+    const stream = document.getElementById('pgm').captureStream(rec.fps);
+    const track = mixer.getAudioTrack();
+    if (track) stream.addTrack(track);
+    // H.264로 녹화되면 다시 변환하지 않아 가장 가볍습니다
+    const mimeType = [
+      'video/mp4;codecs=avc1.640028,mp4a.40.2',
+      'video/mp4;codecs=avc1.42E01E,mp4a.40.2',
+      'video/x-matroska;codecs=avc1,opus',
+      'video/webm;codecs=vp8,opus',
+      'video/webm',
+    ].find((t) => MediaRecorder.isTypeSupported(t));
+    if (!mimeType) return api.error('이 컴퓨터에서는 녹화 형식을 만들 수 없습니다.');
+    const recorder = new MediaRecorder(stream, {
+      mimeType, videoBitsPerSecond: rec.kbps * 1000, audioBitsPerSecond: 160000,
+    });
+    recorder.ondataavailable = async (e) => {
+      if (e.data.size) api.chunk(await e.data.arrayBuffer());
+    };
+    recorder.onerror = () => api.error('녹화가 멈췄습니다.');
+    recorder.start(200);
+    api.started(mimeType);
+  } catch (err) {
+    api.error('방송 화면을 만들 수 없습니다: ' + err.message);
+  }
 }
+addEventListener('keydown', () => mixer.resume());
+
 (async () => {
   const config = await getConfig();
+  mixer.resume();
   receiver = createReceiver({
     iceServers: config.iceServers,
     signal: (to, data) => link.send({ type: 'signal', to, data }),
@@ -51,6 +83,8 @@ function attach(id) {
       else if (m.type === 'error') link.retry(10000);
     },
   });
+  // 앱에서 방송용으로 열었을 때: 이 화면을 녹화해 ffmpeg으로 보냅니다.
+  if (rec) startRecording();
 })();
 </script>
 </body>

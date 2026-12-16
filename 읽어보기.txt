@@ -1,0 +1,23 @@
+=== 올리는 방법 ===
+
+1. https://github.com/seojinjeno2-wq/screen-switcher 접속
+2. Add file -> Upload files
+3. 이 폴더 안에서 Ctrl+A 로 전부 선택해 웹페이지에 끌어다 놓기
+   (같은 이름 파일은 자동으로 덮어쓰기 됩니다)
+4. 아래 Commit changes 누르기
+
+=== 그 다음 ===
+
+웹사이트
+  Render가 2~3분 뒤 자동으로 새로 배포합니다.
+  https://screen-switcher.onrender.com 을 열어 확인하세요.
+
+앱 (Switcher.exe)
+  저장소 위쪽 Actions 탭 -> 5분쯤 뒤 초록색 체크
+  -> 저장소 첫 화면 오른쪽 Releases -> Switcher.exe 받기
+
+.github 폴더가 안 올라갔으면
+  주소창에 아래를 열어서 .github 폴더만 다시 올리세요.
+  https://github.com/seojinjeno2-wq/screen-switcher/upload/main
+
+자세한 사용법은 사용설명서.md 에 있습니다.

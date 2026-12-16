@@ -24,20 +24,23 @@
       "preload.js",
       "setup.html",
       "setup.js",
-      "style.css",
-      "input.ps1"
+      "bar.html",
+      "style.css"
     ],
     "extraResources": [
       {
         "from": "node_modules/ffmpeg-static/ffmpeg.exe",
         "to": "ffmpeg.exe"
+      },
+      {
+        "from": "input.ps1",
+        "to": "input.ps1"
       }
     ],
     "win": {
       "target": [
         "portable"
-      ],
-      "sign": false
+      ]
     },
     "portable": {
       "artifactName": "Switcher.exe"

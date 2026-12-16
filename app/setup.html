@@ -1,17 +1,25 @@
 <!doctype html>
 <html lang="ko">
-<head><meta charset="utf-8"><meta http-equiv="Content-Security-Policy" content="default-src 'none'; style-src 'self'; script-src 'self'"><title>연결 설정</title><link rel="stylesheet" href="style.css"></head>
+<head><meta charset="utf-8"><meta http-equiv="Content-Security-Policy" content="default-src 'none'; style-src 'self'; script-src 'self'"><title>처음 설정</title><link rel="stylesheet" href="style.css"></head>
 <body>
 <main class="share">
-  <h2>연결 설정</h2>
+  <h2>처음 설정</h2>
   <form id="form" class="share" style="padding:0">
+    <label for="role">이 컴퓨터에서 할 일</label>
+    <select id="role">
+      <option value="host">진행자 — 화면을 받아서 전환하고 방송</option>
+      <option value="guest">참가자 — 내 화면을 보내기</option>
+    </select>
     <label for="server">서버 주소</label>
-    <input id="server" required>
-    <label for="password">비밀번호 (Render의 APP_PASSWORD와 같게)</label>
-    <input id="password" type="password">
+    <input id="server" required spellcheck="false">
+    <div id="pwBox">
+      <label for="password">비밀번호 (Render의 APP_PASSWORD와 같게, 안 정했으면 비워 두기)</label>
+      <input id="password" type="password">
+    </div>
     <button class="primary">연결</button>
   </form>
   <p id="notice"></p>
+  <p class="dim">참가자로 고르면 화면 공유 창만 열리고, 진행자가 허락을 구하면 원격 조종을 받을 수 있습니다.</p>
 </main>
 <script src="setup.js"></script>
 </body>

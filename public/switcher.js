@@ -4,11 +4,10 @@ const $$ = (sel) => [...document.querySelectorAll(sel)];
 const load = (k, d) => { try { return JSON.parse(localStorage.getItem(k)) ?? d; } catch { return d; } };
 const save = (k, v) => { try { localStorage.setItem(k, JSON.stringify(v)); } catch {} };
 
-// Windows 앱에서 열면 window.desktop이 있습니다.
-const native = window.desktop || null;
+const native = window.desktop || null; // Windows 앱에서 열면 있습니다
 let locked = false, password = '';
 
-// ---------- 상태 ----------
+// ===== 상태 =====
 const emptyShot = () => ({ layout: 'full', slots: [null, null, null, null] });
 const state = {
   pgm: emptyShot(), pvw: emptyShot(), transition: 'fade', duration: 800, ftb: false, slots: 8,
@@ -26,10 +25,11 @@ const TYPE_NAMES = { lower: '이름 자막', bug: '코너', ticker: '흐름', sc
 let room = load('room', {}), config = { publicUrl: '', iceServers: [] }, link, receiver, activeBox = 0;
 let sources = [];
 const streams = new Map(); // sourceId -> MediaStream
-const meters = new Map(); // slot -> analyser
-const audioCtx = new AudioContext();
+const meters = new Map();  // slot -> analyser
+const locals = new Map();  // localId -> { label, kind, stream, sender, el }
+const audioCtx = new (window.AudioContext || window.webkitAudioContext)();
 
-// ---------- 파일 보관 (이 컴퓨터에 저장해 두고, 송출 화면이 쓰도록 서버에도 올림) ----------
+// ===== 파일 보관 =====
 const db = new Promise((resolve, reject) => {
   const req = indexedDB.open('switcher', 1);
   req.onupgradeneeded = () => req.result.createObjectStore('assets');
@@ -66,7 +66,7 @@ function pickFile(accept) {
       const file = input.files[0];
       if (!file) return;
       if (file.size > 20e6) return alert('파일 하나는 20MB까지 올릴 수 있습니다.');
-      const id = [...crypto.getRandomValues(new Uint8Array(16))].map((b) => b.toString(16).padStart(2, '0')).join('');
+      const id = randomId();
       try {
         await idb('readwrite', (s) => s.put(file.slice(0, file.size, file.type), id));
         await upload(id);
@@ -79,13 +79,13 @@ function pickFile(accept) {
 async function uploadAll() {
   const ids = [...titles.map((t) => t.asset), state.stinger?.asset].filter(Boolean);
   for (const id of ids) await upload(id).catch(console.warn);
-  if (ids.length) publish(); // 파일이 올라간 뒤 송출 화면 갱신
+  if (ids.length) publish();
 }
 
-const pvwMixer = createMixer($('pvw'));
-const pgmMixer = createMixer($('pgm'), { assetUrl });
+const pvwMixer = createMixer($('pvw'), { width: 960, height: 540 });
+const pgmMixer = createMixer($('pgm'), { width: 960, height: 540, assetUrl });
 
-// ---------- 송출 ----------
+// ===== 송출 =====
 const bySlot = (slot) => sources.find((s) => s.slot === slot);
 const streamOf = (slot) => streams.get(bySlot(slot)?.id) || null;
 
@@ -106,7 +106,6 @@ function select(slot) {
 function setLayout(layout) {
   state.pvw.layout = layout;
   activeBox = Math.min(activeBox, BOXES[layout] - 1);
-  // 빈 칸은 연결된 입력으로 미리 채워 줌
   const spare = sources.map((s) => s.slot).sort((a, b) => a - b).filter((n) => !shotSlots(state.pvw).includes(n));
   for (let i = 0; i < BOXES[layout]; i++) state.pvw.slots[i] ??= spare.shift() ?? null;
   publish();
@@ -126,7 +125,7 @@ function toggleTitle(t) {
   if (t.on && t.type === 'countdown') t.endsAt = Date.now() + (Number(t.minutes) || 5) * 60000;
   publish();
 }
-function toggleFx(k) { state.fx[k] = !state.fx[k]; publish(); }
+const toggleFx = (k) => { state.fx[k] = !state.fx[k]; publish(); };
 function cycleAudio(slot) {
   const next = { undefined: 'on', on: 'off', off: undefined }[state.audio[slot]];
   if (next) state.audio[slot] = next; else delete state.audio[slot];
@@ -138,15 +137,201 @@ function setSlots(n) {
   publish();
 }
 
-// ---------- 화면 ----------
+// ===== 내 컴퓨터 소스 (카메라 · 캡처보드 · 동영상 · 화면) =====
+async function listDevices() {
+  const list = await navigator.mediaDevices.enumerateDevices();
+  const cams = list.filter((d) => d.kind === 'videoinput');
+  $('devices').replaceChildren(...cams.map((d, i) => {
+    const o = document.createElement('option');
+    o.value = d.deviceId;
+    o.textContent = d.label || `카메라 ${i + 1}`;
+    return o;
+  }));
+  $('devices').disabled = !cams.length;
+  if (!cams.length) $('devices').replaceChildren(new Option('연결된 카메라 없음', ''));
+}
+async function addLocal(label, kind, stream, el) {
+  const id = randomId(8);
+  const item = { label, kind, stream, el };
+  locals.set(id, item);
+  item.sender = createSender({
+    code: room.code, clientId: `local-${id}`, name: label, kind, stream,
+    iceServers: config.iceServers, onEvent: (type) => { if (type === 'error' || type === 'kicked') removeLocal(id); },
+  });
+  renderLocals();
+}
+function removeLocal(id) {
+  const item = locals.get(id);
+  if (!item) return;
+  item.sender?.stop();
+  item.stream.getTracks().forEach((t) => t.stop());
+  item.el?.remove();
+  locals.delete(id);
+  renderLocals();
+}
+function renderLocals() {
+  $('localList').replaceChildren(...[...locals].map(([id, item]) => {
+    const row = document.createElement('div');
+    row.className = 'title-row';
+    const name = document.createElement('button');
+    name.className = 'go';
+    name.textContent = `${item.sender?.slot || '?'}번  ${item.label}`;
+    name.onclick = () => item.sender?.slot && select(item.sender.slot);
+    const del = document.createElement('button');
+    del.textContent = '빼기';
+    del.onclick = () => removeLocal(id);
+    row.append(name, del);
+    return row;
+  }));
+}
+$('addCam').onclick = async () => {
+  try {
+    const deviceId = $('devices').value;
+    const stream = await navigator.mediaDevices.getUserMedia({
+      video: { deviceId: deviceId ? { exact: deviceId } : undefined, width: { ideal: 1920 }, height: { ideal: 1080 }, frameRate: { ideal: 30 } },
+      audio: { deviceId: deviceId ? undefined : undefined, echoCancellation: false, noiseSuppression: false, autoGainControl: false },
+    }).catch(() => navigator.mediaDevices.getUserMedia({ video: { deviceId: { exact: deviceId } } }));
+    const label = $('devices').selectedOptions[0]?.textContent || '카메라';
+    await listDevices();
+    addLocal(label.slice(0, 20), 'camera', stream);
+  } catch (e) { alert('카메라를 열 수 없습니다. 다른 프로그램이 쓰고 있는지 확인하세요.'); }
+};
+$('addScreen').onclick = async () => {
+  try {
+    const stream = await navigator.mediaDevices.getDisplayMedia({ video: { frameRate: { ideal: 30 } }, audio: true });
+    addLocal('내 화면', 'screen', stream);
+  } catch {}
+};
+$('addMovie').onclick = async () => {
+  const input = $('file');
+  input.accept = 'video/*';
+  input.value = '';
+  input.onchange = () => {
+    const file = input.files[0];
+    if (!file) return;
+    const el = document.createElement('video');
+    el.src = URL.createObjectURL(file);
+    el.loop = $('loopMovie').checked;
+    el.playsInline = true;
+    el.style.display = 'none';
+    document.body.append(el);
+    el.play().then(() => addLocal(file.name.slice(0, 20), 'camera', el.captureStream())).catch(() => alert('이 동영상은 열 수 없습니다.'));
+  };
+  input.click();
+};
+
+// ===== 원격 조종 =====
+let controlTarget = null;
+function openControl(source) {
+  if (!source?.control) return alert('이 참가자는 참가자용 앱으로 접속해 조종을 허용해야 합니다.');
+  controlTarget = source;
+  const video = $('remoteVideo');
+  video.srcObject = streams.get(source.id) || null;
+  $('remoteName').textContent = `${source.name} 컴퓨터 조종`;
+  $('remoteState').textContent = '허락을 기다리는 중…';
+  $('remote').showModal();
+  link.send({ type: 'control', to: source.id, data: { kind: 'request', who: '진행자' } });
+}
+function closeControl() {
+  if (controlTarget) link.send({ type: 'control', to: controlTarget.id, data: { kind: 'end' } });
+  controlTarget = null;
+  $('remoteVideo').srcObject = null;
+}
+let allowed = false, lastMove = 0;
+const sendInput = (input) => controlTarget && allowed && link.send({ type: 'control', to: controlTarget.id, data: { kind: 'input', input } });
+function point(e) {
+  const v = $('remoteVideo'), r = v.getBoundingClientRect();
+  if (!v.videoWidth) return null;
+  const k = Math.min(r.width / v.videoWidth, r.height / v.videoHeight);
+  const w = v.videoWidth * k, h = v.videoHeight * k;
+  const x = (e.clientX - r.left - (r.width - w) / 2) / w;
+  const y = (e.clientY - r.top - (r.height - h) / 2) / h;
+  return x < 0 || x > 1 || y < 0 || y > 1 ? null : { x, y };
+}
+(() => {
+  const v = $('remoteVideo');
+  v.onmousemove = (e) => {
+    const now = performance.now();
+    if (now - lastMove < 33) return;
+    lastMove = now;
+    const p = point(e);
+    if (p) sendInput({ t: 'move', ...p });
+  };
+  v.onmousedown = (e) => { const p = point(e); if (p) { e.preventDefault(); sendInput({ t: 'down', b: e.button, ...p }); } };
+  v.onmouseup = (e) => { const p = point(e); if (p) sendInput({ t: 'up', b: e.button, ...p }); };
+  v.oncontextmenu = (e) => e.preventDefault();
+  v.onwheel = (e) => { e.preventDefault(); sendInput({ t: 'wheel', d: e.deltaY }); };
+  v.ondblclick = (e) => { const p = point(e); if (p) sendInput({ t: 'dbl', b: 0, ...p }); };
+})();
+$('remote').addEventListener('keydown', (e) => {
+  if (document.activeElement === $('remoteText')) return;
+  if (e.key === 'Escape') return;
+  e.preventDefault();
+  if (!e.repeat || e.code.startsWith('Arrow') || e.code === 'Backspace') sendInput({ t: 'key', code: e.code, down: true, mods: { c: e.ctrlKey, a: e.altKey, s: e.shiftKey, w: e.metaKey } });
+});
+$('remote').addEventListener('keyup', (e) => {
+  if (document.activeElement === $('remoteText') || e.key === 'Escape') return;
+  sendInput({ t: 'key', code: e.code, down: false, mods: { c: e.ctrlKey, a: e.altKey, s: e.shiftKey, w: e.metaKey } });
+});
+$('remoteText').onkeydown = (e) => {
+  e.stopPropagation();
+  if (e.key !== 'Enter') return;
+  if (e.target.value) sendInput({ t: 'text', s: e.target.value });
+  if (!e.shiftKey) sendInput({ t: 'key', code: 'Enter', down: true }), sendInput({ t: 'key', code: 'Enter', down: false });
+  e.target.value = '';
+};
+$('remote').addEventListener('close', closeControl);
+$('remoteStop').onclick = () => $('remote').close();
+
+function onControlReply(m) {
+  const d = m.data || {};
+  if (d.kind === 'reply') {
+    allowed = !!d.ok;
+    $('remoteState').textContent = allowed ? '조종 중입니다. 이 창 안에서 마우스와 키보드를 쓰세요.' : '상대가 허락하지 않았습니다.';
+    if (!allowed) setTimeout(() => $('remote').close(), 1500);
+  } else if (d.kind === 'revoked') {
+    allowed = false;
+    $('remoteState').textContent = '상대가 조종을 중지했습니다.';
+    setTimeout(() => $('remote').close(), 1200);
+  }
+}
+
+// ===== 방송 (앱 전용) =====
+const streamCfg = () => ({
+  url: $('rtmpUrl').value.trim(), key: $('rtmpKey').value.trim(),
+  size: $('outSize').value, fps: Number($('outFps').value),
+  bitrate: Number($('outRate').value), encoder: $('encoder').value,
+});
+async function initStreaming() {
+  if (!native?.stream) return;
+  $('castPanel').hidden = false;
+  const saved = await native.stream.settings();
+  $('rtmpUrl').value = saved.url || 'rtmp://a.rtmp.youtube.com/live2';
+  $('rtmpKey').value = saved.key || '';
+  $('outSize').value = saved.size || '1920x1080';
+  $('outFps').value = saved.fps || 30;
+  $('outRate').value = saved.bitrate || 4500;
+  const list = await native.stream.encoders();
+  $('encoder').replaceChildren(...list.map((e) => new Option(e.label, e.id)));
+  $('encoder').value = saved.encoder && list.some((e) => e.id === saved.encoder) ? saved.encoder : list[0].id;
+  native.stream.onState(({ on, text }) => {
+    $('castBtn').textContent = on ? '방송 중지' : '방송 시작';
+    $('castBtn').classList.toggle('on', on);
+    $('castState').textContent = text || '';
+  });
+  $('castBtn').onclick = () => native.stream.toggle({ ...streamCfg(), room: room.code, outKey: room.outKey });
+}
+
+// ===== 화면 =====
 let tiles = [];
 function buildTiles() {
   tiles = Array.from({ length: state.slots }, (_, i) => {
     const slot = i + 1, tile = document.createElement('div');
     tile.className = 'tile';
-    tile.innerHTML = `<div class="view"><div class="empty">신호 없음</div><video autoplay muted playsinline hidden></video><div class="meter"></div><button class="kick" hidden>내보내기</button></div><div class="label"><span class="text"></span><button class="audio" title="소리: 자동(화면 따라감) / 항상 켬 / 끔">자동</button></div>`;
+    tile.innerHTML = `<div class="view"><div class="empty">신호 없음</div><video autoplay muted playsinline hidden></video><div class="meter"></div><div class="tools"><button class="ctl" hidden title="이 사람 컴퓨터 조종">조종</button><button class="kick" hidden>내보내기</button></div></div><div class="label"><span class="text"></span><button class="audio" title="소리: 자동(화면 따라감) / 항상 켬 / 끔">자동</button></div>`;
     tile.onclick = () => select(slot);
     tile.querySelector('.audio').onclick = (e) => { e.stopPropagation(); cycleAudio(slot); };
+    tile.querySelector('.ctl').onclick = (e) => { e.stopPropagation(); openControl(bySlot(slot)); };
     tile.querySelector('.kick').onclick = (e) => {
       e.stopPropagation();
       const s = bySlot(slot);
@@ -154,17 +339,17 @@ function buildTiles() {
     };
     return tile;
   });
-  const add = document.createElement('button'), remove = document.createElement('button');
-  add.className = remove.className = 'add-input';
+  const add = document.createElement('button'), less = document.createElement('button');
+  add.className = less.className = 'add-input';
   add.textContent = '+ 입력 4개 추가';
   add.id = 'addInputs';
   add.onclick = () => setSlots(state.slots + 4);
-  remove.textContent = '− 입력 4개 줄이기';
-  remove.onclick = () => {
-    if (sources.some((s) => s.slot > state.slots - 4)) return alert('줄이려는 번호에 연결된 사람이 있습니다.');
+  less.textContent = '− 입력 4개 줄이기';
+  less.onclick = () => {
+    if (sources.some((s) => s.slot > state.slots - 4)) return alert('줄이려는 번호에 연결된 입력이 있습니다.');
     setSlots(state.slots - 4);
   };
-  $('tiles').replaceChildren(...tiles, ...(state.slots < 24 ? [add] : []), ...(state.slots > 8 ? [remove] : []));
+  $('tiles').replaceChildren(...tiles, ...(state.slots < 24 ? [add] : []), ...(state.slots > 8 ? [less] : []));
 }
 
 function render() {
@@ -175,6 +360,7 @@ function render() {
     tile.querySelector('.empty').hidden = !!stream;
     tile.querySelector('.text').textContent = s ? `${slot}  ${s.name}` : `${slot}`;
     tile.querySelector('.kick').hidden = !s;
+    tile.querySelector('.ctl').hidden = !s?.control;
     const a = tile.querySelector('.audio'), mode = state.audio[slot];
     a.textContent = mode === 'on' ? '켬' : mode === 'off' ? '끔' : '자동';
     a.className = `audio ${mode || ''}`;
@@ -185,7 +371,6 @@ function render() {
   const names = (list) => list.map((n) => bySlot(n)?.name ?? (n || '비어 있음')).join(' + ');
   $('pvwLabel').textContent = `PVW  ${pvw.some(Boolean) ? names(pvw) : ''}`;
   $('pgmLabel').textContent = `PGM  ${pgm.some(Boolean) ? names(pgm) : ''}`;
-
   $$('[data-layout]').forEach((b) => b.classList.toggle('on', b.dataset.layout === state.pvw.layout));
   $('boxes').replaceChildren(...(BOXES[state.pvw.layout] > 1 ? pvw : []).map((slot, i) => {
     const b = document.createElement('button');
@@ -203,6 +388,7 @@ function render() {
   $('ftb').classList.toggle('on', state.ftb);
   $('duration').value = state.duration;
   renderTitles();
+  renderLocals();
 }
 
 function renderTitles() {
@@ -216,9 +402,9 @@ function renderTitles() {
     go.onclick = () => toggleTitle(t);
     row.append(go);
     if (t.type === 'score') {
-      for (const [label, key] of [['+1', 'score1'], ['+1', 'score2']]) {
+      for (const key of ['score1', 'score2']) {
         const b = document.createElement('button');
-        b.textContent = label;
+        b.textContent = '+1';
         b.title = `${key === 'score1' ? t.line1 : t.line2} 득점`;
         b.onclick = () => { t[key] = Number(t[key]) + 1; publish(); };
         row.append(b);
@@ -232,7 +418,6 @@ function renderTitles() {
   }));
 }
 
-// ---------- 타이틀 편집 ----------
 const FIELDS = {
   lower: [['line1', '이름'], ['line2', '설명'], ['color', '색']],
   bug: [['line1', '글자'], ['color', '색']],
@@ -271,7 +456,7 @@ function editTitle(t) {
 $('addTitle').onclick = async () => {
   if (titles.length >= 16) return alert('타이틀은 16개까지 만들 수 있습니다.');
   const type = $('newType').value;
-  const t = { id: Math.random().toString(36).slice(2, 9), type, line1: '', line2: '', color: '#c8252c', score1: 0, score2: 0, minutes: 5 };
+  const t = { id: randomId(4), type, line1: '', line2: '', color: '#c8252c', score1: 0, score2: 0, minutes: 5 };
   if (type === 'image' || type === 'video') {
     const file = await pickFile(type === 'video' ? 'video/webm' : 'image/png,image/jpeg,image/gif,image/webp');
     Object.assign(t, { asset: file.id, name: file.name });
@@ -288,7 +473,7 @@ $('addTitle').onclick = async () => {
 $('clearTitles').onclick = () => { titles.forEach((t) => (t.on = false)); publish(); };
 $('pickStinger').onclick = async () => {
   const file = await pickFile('video/webm');
-  state.stinger = { asset: file.id, cut: Number($('stingerCut').value), name: file.name };
+  state.stinger = { asset: file.id, cut: Number($('stingerCut').value) };
   save('stingerName', file.name);
   $('stingerName').textContent = file.name;
   state.transition = 'stinger';
@@ -297,7 +482,7 @@ $('pickStinger').onclick = async () => {
 $('stingerCut').onchange = (e) => { if (state.stinger) { state.stinger.cut = Number(e.target.value); publish(); } };
 if (state.stinger) { $('stingerName').textContent = load('stingerName', '선택됨'); $('stingerCut').value = state.stinger.cut; }
 
-// ---------- 소리 크기 표시 ----------
+// ===== 소리 크기 표시 =====
 function watchLevel(slot, stream) {
   meters.delete(slot);
   if (!stream.getAudioTracks().length) return;
@@ -317,15 +502,13 @@ setInterval(() => {
   $('clock').textContent = new Date().toTimeString().slice(0, 8);
 }, 100);
 
-// ---------- 연결 ----------
+// ===== 연결 =====
 function setRoom(m) {
   room = { code: m.code, key: m.key || room.key, outKey: m.outKey };
   save('room', room);
   $('code').textContent = room.code;
 }
-function showCount() {
-  $('status').textContent = `연결됨 · ${sources.length}명${native && !locked ? ' · 비밀번호 잠금 꺼짐' : ''}`;
-}
+const showCount = () => ($('status').textContent = `연결됨 · ${sources.length}개 입력${native && !locked ? ' · 비밀번호 잠금 꺼짐' : ''}`);
 function attach(id) {
   const s = sources.find((x) => x.id === id), stream = streams.get(id);
   if (!s || !stream) return;
@@ -337,7 +520,7 @@ function attach(id) {
 function onMessage(m) {
   if (m.type === 'error') {
     link.stop();
-    const text = m.reason === 'too-many' ? '시도가 너무 많습니다. 1분 뒤 다시 실행하세요.' : native ? '비밀번호가 맞지 않습니다.' : '이 스위처는 전용 앱에서만 사용할 수 있습니다.';
+    const text = m.reason === 'too-many' ? '시도가 너무 많습니다. 1분 뒤 다시 실행하세요.' : native ? '비밀번호가 맞지 않습니다.' : '이 스위처는 전용 앱에서만 쓸 수 있습니다.';
     $('status').textContent = text;
     native?.openSettings(text);
     return;
@@ -346,7 +529,6 @@ function onMessage(m) {
     locked = m.locked;
     setRoom(m);
     sources = m.sources;
-    // 방이 살아 있었으면 서버 상태를, 새 방이면 이 컴퓨터에 저장된 상태를 사용
     if (!m.fresh) Object.assign(state, m.state, { stinger: m.state.stinger || state.stinger });
     buildTiles();
     pgmMixer.take(state.pgm, 'cut');
@@ -360,7 +542,10 @@ function onMessage(m) {
   } else if (m.type === 'peer-left') {
     receiver.drop(m.id);
     sources = sources.filter((s) => s.id !== m.id);
+    if (controlTarget?.id === m.id) $('remote').close();
     showCount();
+  } else if (m.type === 'control') {
+    onControlReply(m);
   } else if (m.type === 'signal') {
     receiver.handle(m.from, m.data);
   } else if (m.type === 'code') {
@@ -381,9 +566,7 @@ async function copy(text, button) {
 $('copyShare').onclick = async (e) => {
   const button = e.target;
   config = await getConfig();
-  if (!config.publicUrl && /^(localhost|127\.)/.test(location.hostname)) {
-    return alert('아직 외부 접속 주소가 없습니다.\n터널이 켜질 때까지 잠시 기다리거나 설명서를 확인하세요.');
-  }
+  if (!config.publicUrl && /^(localhost|127\.)/.test(location.hostname)) return alert('아직 외부 접속 주소가 없습니다.');
   copy(`${config.publicUrl || location.origin}/share`, button);
 };
 $('copyObs').onclick = (e) => copy(`${location.origin}/program?room=${room.code}&key=${room.outKey}`, e.target);
@@ -398,11 +581,10 @@ $('pipPos').onchange = (e) => { state.pip.pos = e.target.value; publish(); };
 $('pipSize').onchange = (e) => { state.pip.size = Number(e.target.value); publish(); };
 $('duration').onchange = (e) => { state.duration = Number(e.target.value); publish(); };
 
-// ---------- 단축키 ----------
+// ===== 단축키 =====
 const ACTIONS = [
   ...Array.from({ length: 9 }, (_, i) => [`s${i + 1}`, `${i + 1}번 → 프리뷰`, `Digit${i + 1}`]),
-  ['cut', 'CUT', 'Space'],
-  ['auto', 'AUTO (선택한 효과로)', 'Enter'],
+  ['cut', 'CUT', 'Space'], ['auto', 'AUTO (선택한 효과로)', 'Enter'],
   ['fade', 'FADE', 'KeyF'], ['dip', 'DIP', 'KeyD'], ['wipe', 'WIPE', 'KeyW'], ['slide', 'SLIDE', 'KeyS'],
   ['ftb', 'FTB (검은 화면)', 'KeyB'],
   ['full', '화면 구성: 전체', 'KeyZ'], ['pip', '화면 구성: PIP', 'KeyX'], ['split', '화면 구성: 좌우', 'KeyC'], ['quad', '화면 구성: 4분할', 'KeyV'],
@@ -412,7 +594,6 @@ const defaults = Object.fromEntries(ACTIONS.map(([a, , k]) => [a, k]));
 let keys = { ...defaults, ...load('keys', {}) };
 let waiting = null;
 const keyName = (c) => c.replace(/^Digit|^Key/, '').replace(/^Numpad/, '숫자패드 ');
-
 function run(action) {
   if (/^s\d+$/.test(action)) select(Number(action.slice(1)));
   else if (/^t\d+$/.test(action)) toggleTitle(titles[Number(action.slice(1)) - 1]);
@@ -436,7 +617,8 @@ $('closeKeys').onclick = () => $('keys').close();
 $('resetKeys').onclick = () => { keys = { ...defaults }; save('keys', keys); renderKeys(); };
 addEventListener('keydown', (e) => {
   audioCtx.resume();
-  if ($('editor').open) return;
+  pgmMixer.resume();
+  if ($('editor').open || $('remote').open) return;
   if ($('keys').open) {
     if (!waiting) return;
     e.preventDefault();
@@ -452,10 +634,10 @@ addEventListener('keydown', (e) => {
   if (e.ctrlKey || e.altKey || e.metaKey) return;
   const action = Object.keys(keys).find((a) => keys[a] === e.code);
   if (!action) return;
-  e.preventDefault(); // 버튼에 포커스가 있어도 Space/Enter가 두 번 실행되지 않게
+  e.preventDefault();
   if (!e.repeat) run(action);
 });
-addEventListener('pointerdown', () => audioCtx.resume());
+addEventListener('pointerdown', () => { audioCtx.resume(); pgmMixer.resume(); });
 
 (async () => {
   config = await getConfig();
@@ -464,6 +646,7 @@ addEventListener('pointerdown', () => audioCtx.resume());
     native.onAction((a) => link && run(a));
     $('settings').hidden = $('globalHelp').hidden = false;
     $('settings').onclick = () => native.openSettings();
+    initStreaming();
   }
   receiver = createReceiver({
     iceServers: config.iceServers,
@@ -483,4 +666,6 @@ addEventListener('pointerdown', () => audioCtx.resume());
   });
   buildTiles();
   render();
+  listDevices();
+  navigator.mediaDevices.addEventListener('devicechange', listDevices);
 })();

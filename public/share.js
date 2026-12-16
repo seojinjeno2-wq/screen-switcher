@@ -1,11 +1,12 @@
 'use strict';
 const $ = (id) => document.getElementById(id);
-const peers = new Map(); // viewerId -> { pc, role, queue }
-let stream, link, config, slot = 0, tally = {};
+const appApi = window.guest || null; // 참가자용 앱에서 열었을 때
+let sender = null, stream = null, config = null, hostId = null, controlling = false;
+
 let clientId;
 try { clientId = sessionStorage.getItem('clientId'); } catch {}
 if (!clientId) {
-  clientId = Array.from(crypto.getRandomValues(new Uint8Array(12)), (b) => b.toString(16).padStart(2, '0')).join('');
+  clientId = randomId(12);
   try { sessionStorage.setItem('clientId', clientId); } catch {}
 }
 
@@ -16,75 +17,66 @@ if (!navigator.mediaDevices?.getDisplayMedia) {
   $('kind').value = 'camera';
   $('kind').options[0].disabled = true;
 }
-
-// 화질: OBS 송출용은 PGM/PVW일 때만 고화질, 스위처 모니터용은 가볍게
-function tune(peer) {
-  peer.tuning = (peer.tuning || Promise.resolve()).then(() => applyQuality(peer)).catch(console.warn);
-}
-async function applyQuality({ pc, role }) {
-  const sender = pc.getSenders().find((s) => s.track?.kind === 'video');
-  if (!sender) return;
-  const p = sender.getParameters();
-  if (!p.encodings?.length) return;
-  const live = tally.pgm || tally.pvw;
-  const height = sender.track.getSettings().height || 1080;
-  const [maxH, bitrate] = role === 'output' ? (live ? [1080, 6e6] : [540, 1e6]) : (live ? [720, 2e6] : [360, 6e5]);
-  p.encodings[0].maxBitrate = bitrate;
-  p.encodings[0].scaleResolutionDownBy = Math.max(1, height / maxH);
-  await sender.setParameters(p).catch(console.warn);
+if (appApi) {
+  $('controlBox').hidden = false;
+  appApi.onRevoke(() => {
+    controlling = false;
+    showState();
+    if (hostId) sender?.send({ type: 'control', to: hostId, data: { kind: 'revoked' } });
+  });
 }
 
-function drop(id) { peers.get(id)?.pc.close(); peers.delete(id); }
-async function addViewer(id, role) {
-  drop(id);
-  const pc = new RTCPeerConnection({ iceServers: config.iceServers });
-  const peer = { pc, role, queue: Promise.resolve() };
-  peers.set(id, peer);
-  stream.getTracks().forEach((t) => pc.addTrack(t, stream));
-  pc.onicecandidate = (e) => e.candidate && link.send({ type: 'signal', to: id, data: { candidate: e.candidate } });
-  pc.onconnectionstatechange = () => {
-    if (pc.connectionState === 'failed') say('영상 연결 실패: 네트워크(방화벽) 문제일 수 있습니다. 설명서의 TURN 항목을 보세요.');
-    if (pc.connectionState === 'connected') tune(peer);
-  };
-  await pc.setLocalDescription(await pc.createOffer());
-  link.send({ type: 'signal', to: id, data: { sdp: pc.localDescription } });
-}
-
-function showTally() {
+let tally = {};
+function showState() {
+  const slot = sender?.slot || 0;
   $('preview').className = tally.pgm ? 'pgm' : tally.pvw ? 'pvw' : '';
-  say(`${slot}번으로 공유 중${tally.pgm ? ' · 방송 중' : tally.pvw ? ' · 대기' : ''}`);
+  const where = tally.pgm ? ' · 방송 중' : tally.pvw ? ' · 대기' : '';
+  say(`${slot}번으로 공유 중${where}${controlling ? ' · 진행자가 내 컴퓨터를 조종 중 (중지: Ctrl+Alt+Q)' : ''}`);
 }
 
 function stop(message) {
-  link?.stop();
-  link = null;
-  [...peers.keys()].forEach(drop);
+  sender?.stop();
+  sender = null;
   stream?.getTracks().forEach((t) => t.stop());
   stream = null;
   tally = {};
+  controlling = false;
+  appApi?.endControl();
   $('form').hidden = false;
   $('preview').hidden = $('stop').hidden = true;
   say(message || '');
 }
 
-function onMessage(m) {
-  if (m.type === 'joined') {
-    slot = m.slot;
-    showTally();
-    m.viewers.forEach((v) => addViewer(v.id, v.role));
-  } else if (m.type === 'viewer-joined') addViewer(m.id, m.role);
-  else if (m.type === 'peer-left') drop(m.id);
-  else if (m.type === 'tally') { tally = m; showTally(); peers.forEach(tune); }
-  else if (m.type === 'signal') {
-    const p = peers.get(m.from);
-    if (!p) return;
-    const d = m.data;
-    p.queue = p.queue.then(() => (d.sdp ? p.pc.setRemoteDescription(d.sdp) : p.pc.addIceCandidate(d.candidate))).catch(console.warn);
-  } else if (m.type === 'kicked') stop('진행자가 연결을 종료했습니다.');
-  else if (m.type === 'error') {
-    if (m.reason === 'full') stop('자리가 꽉 찼습니다 (최대 8명).');
+async function onControl(m) {
+  if (!guest) return;
+  hostId = m.from;
+  const d = m.data || {};
+  const reply = (data) => sender?.send({ type: 'control', to: m.from, data });
+  if (d.kind === 'request') {
+    const ok = await appApi.requestControl(d.who || '진행자');
+    controlling = ok;
+    showState();
+    reply({ kind: 'reply', ok });
+  } else if (d.kind === 'end') {
+    controlling = false;
+    appApi.endControl();
+    showState();
+  } else if (d.kind === 'input' && controlling) {
+    appApi.input(d.input);
+  }
+}
+
+function onEvent(type, m) {
+  if (type === 'joined') showState();
+  else if (type === 'tally') { tally = m; showState(); }
+  else if (type === 'control') onControl(m);
+  else if (type === 'kicked') stop('진행자가 연결을 종료했습니다.');
+  else if (type === 'failed') say('영상 연결에 실패했습니다. 네트워크(방화벽) 문제일 수 있습니다.');
+  else if (type === 'down') say('서버 재연결 중…');
+  else if (type === 'error') {
+    if (m.reason === 'full') stop('자리가 꽉 찼습니다.');
     else if (m.reason === 'too-many') stop('잘못된 입력이 너무 많습니다. 1분 뒤 다시 시도하세요.');
-    else if (slot) { say('진행자를 기다리는 중…'); link.retry(10000); }
+    else if (sender?.slot) { say('진행자를 기다리는 중…'); sender.retry(10000); }
     else stop('코드가 맞지 않습니다. 6자리를 다시 확인하세요.');
   }
 }
@@ -102,17 +94,16 @@ $('form').onsubmit = async (e) => {
       : await navigator.mediaDevices.getDisplayMedia({ video, audio: true });
     config = await getConfig();
   } catch (err) {
-    return stop(window.isSecureContext ? '화면/카메라 사용이 취소되었거나 허용되지 않았습니다.' : 'https 주소로 접속해야 화면 공유가 됩니다.');
+    return stop(window.isSecureContext ? '화면이나 카메라를 쓸 수 없습니다. 취소했거나 권한이 없습니다.' : 'https 주소로 접속해야 화면 공유가 됩니다.');
   }
-  slot = 0;
   stream.getVideoTracks()[0].onended = () => stop('공유를 중지했습니다.');
   $('preview').srcObject = stream;
   $('preview').hidden = $('stop').hidden = false;
   say('연결 중…');
-  link = connect({
-    hello: () => ({ role: 'source', code, clientId, slot, name: $('name').value, kind }),
-    onMessage,
-    onDown: () => { [...peers.keys()].forEach(drop); if (link) say('서버 재연결 중…'); },
+  const allowControl = !!appApi && kind === 'screen' && $('allowControl').checked;
+  sender = createSender({
+    code, clientId, kind, stream, iceServers: config.iceServers,
+    name: $('name').value, control: allowControl, onEvent,
   });
 };
 $('stop').onclick = () => stop('공유를 중지했습니다.');
