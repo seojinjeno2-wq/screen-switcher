@@ -46,14 +46,16 @@ function updateTally() {
   if (!tallyMode) { overlay.className = ''; return; }
   if (tally.pgm) {
     overlay.className = 'on pgm';
-    overlay.querySelector('.label').textContent = 'ON AIR';
+    $('tallyLabel').textContent = 'ON AIR';
+    $('tallySub').textContent = '방송 중';
   } else if (tally.pvw) {
     overlay.className = 'on pvw';
-    overlay.querySelector('.label').textContent = 'NEXT';
+    $('tallyLabel').textContent = 'NEXT';
+    $('tallySub').textContent = '다음 대기';
   } else {
-    overlay.className = 'on';
-    overlay.style.background = 'rgba(0,0,0,.7)';
-    overlay.querySelector('.label').textContent = 'STANDBY';
+    overlay.className = 'on none';
+    $('tallyLabel').textContent = 'STANDBY';
+    $('tallySub').textContent = '대기 중';
   }
 }
 
@@ -154,38 +156,44 @@ $('form').onsubmit = async (e) => {
 
 $('stop').onclick = () => stop('공유를 중지했습니다.');
 
-// 카메라 전환 (전면 ↔ 후면)
+// 카메라 전환 (전면 ↔ 후면) — 트랙만 교체, 연결 유지
 $('flip').onclick = async () => {
   if (!stream || $('kind').value !== 'camera') return;
-  facingMode = facingMode === 'user' ? 'environment' : 'user';
+  const newFacing = facingMode === 'user' ? 'environment' : 'user';
   try {
     const newStream = await navigator.mediaDevices.getUserMedia({
-      video: { facingMode, width: { ideal: 1920 }, height: { ideal: 1080 }, frameRate: { ideal: 30 } },
+      video: { facingMode: newFacing, width: { ideal: 1920 }, height: { ideal: 1080 }, frameRate: { ideal: 30 } },
       audio: true,
     });
-    const oldVideo = stream.getVideoTracks()[0];
+    // 비디오 트랙 교체
     const newVideo = newStream.getVideoTracks()[0];
-    newVideo.onended = () => stop('공유를 중지했습니다.');
+    const oldVideo = stream.getVideoTracks()[0];
     if (sender?.pc) {
-      const videoSender = sender.pc.getSenders().find((s) => s.track?.kind === 'video');
-      if (videoSender) await videoSender.replaceTrack(newVideo);
+      const vs = sender.pc.getSenders().find((s) => s.track?.kind === 'video');
+      if (vs) await vs.replaceTrack(newVideo);
     }
     oldVideo.stop();
     stream.removeTrack(oldVideo);
     stream.addTrack(newVideo);
-    const oldAudio = stream.getAudioTracks()[0];
+    newVideo.onended = () => stop('공유를 중지했습니다.');
+    // 오디오 트랙 교체
     const newAudio = newStream.getAudioTracks()[0];
+    const oldAudio = stream.getAudioTracks()[0];
     if (oldAudio && newAudio && sender?.pc) {
-      const audioSender = sender.pc.getSenders().find((s) => s.track?.kind === 'audio');
-      if (audioSender) await audioSender.replaceTrack(newAudio);
+      const as = sender.pc.getSenders().find((s) => s.track?.kind === 'audio');
+      if (as) await as.replaceTrack(newAudio);
       oldAudio.stop();
       stream.removeTrack(oldAudio);
       stream.addTrack(newAudio);
     }
     $('preview').srcObject = stream;
+    facingMode = newFacing;
     torchOn = false;
     updateTorch();
-  } catch { facingMode = facingMode === 'user' ? 'environment' : 'user'; }
+  } catch (err) {
+    // 전환 실패해도 기존 카메라 유지
+    console.warn('카메라 전환 실패:', err);
+  }
 };
 
 // 탤리 모드 토글

@@ -55,7 +55,7 @@ async function upload(id) {
   const blob = await idb('readonly', (s) => s.get(id));
   if (!blob) return;
   const res = await fetch(url, { method: 'PUT', headers: { 'content-type': blob.type, 'x-host-key': room.key }, body: blob });
-  if (!res.ok) throw new Error(res.status === 413 ? '파일이 너무 큽니다 (하나에 20MB까지).' : '파일을 올리지 못했습니다.');
+  if (!res.ok) throw new Error(res.status === 413 ? '파일이 너무 큽니다 (하나에 200MB까지).' : '파일을 올리지 못했습니다.');
 }
 function pickFile(accept) {
   return new Promise((resolve) => {
@@ -65,7 +65,7 @@ function pickFile(accept) {
     input.onchange = async () => {
       const file = input.files[0];
       if (!file) return;
-      if (file.size > 20e6) return alert('파일 하나는 20MB까지 올릴 수 있습니다.');
+      if (file.size > 200e6) return alert('파일 하나는 200MB까지 올릴 수 있습니다.');
       const id = randomId();
       try {
         await idb('readwrite', (s) => s.put(file.slice(0, file.size, file.type), id));
@@ -170,19 +170,7 @@ function removeLocal(id) {
   renderLocals();
 }
 function renderLocals() {
-  $('localList').replaceChildren(...[...locals].map(([id, item]) => {
-    const row = document.createElement('div');
-    row.className = 'title-row';
-    const name = document.createElement('button');
-    name.className = 'go';
-    name.textContent = `${item.sender?.slot || '?'}번  ${item.label}`;
-    name.onclick = () => item.sender?.slot && select(item.sender.slot);
-    const del = document.createElement('button');
-    del.textContent = '빼기';
-    del.onclick = () => removeLocal(id);
-    row.append(name, del);
-    return row;
-  }));
+  render(); // 로컬 소스 변경 시 타일 재구성
 }
 $('addCam').onclick = async () => {
   try {
@@ -325,41 +313,72 @@ async function initStreaming() {
 // ===== 화면 =====
 let tiles = [];
 function buildTiles() {
-  tiles = Array.from({ length: state.slots }, (_, i) => {
-    const slot = i + 1, tile = document.createElement('div');
+  // 연결된 슬롯만 표시 (빈 슬롯 숨김)
+  const activeSlots = [];
+  for (let i = 1; i <= state.slots; i++) {
+    if (bySlot(i) || streamOf(i)) activeSlots.push(i);
+  }
+  tiles = [];
+  const tileMap = {};
+  activeSlots.forEach((slot) => {
+    const tile = document.createElement('div');
     tile.className = 'tile';
-    tile.innerHTML = `<div class="view"><div class="empty">신호 없음</div><video autoplay muted playsinline hidden></video><div class="meter"></div><div class="tools"><button class="ctl" hidden title="이 사람 컴퓨터 조종">조종</button><button class="kick" hidden>내보내기</button></div></div><div class="label"><span class="text"></span><button class="audio" title="소리: 자동(화면 따라감) / 항상 켬 / 끔">자동</button></div>`;
+    tile.dataset.slot = slot;
+    tile.innerHTML = `<div class="view"><video autoplay muted playsinline></video><div class="meter"></div><div class="tools"><button class="ctl" hidden title="이 사람 컴퓨터 조종">조종</button></div></div><div class="label"><span class="num">${slot}</span><span class="text"></span><button class="audio" title="소리 모드">자동</button></div>`;
     tile.onclick = () => select(slot);
     tile.querySelector('.audio').onclick = (e) => { e.stopPropagation(); cycleAudio(slot); };
     tile.querySelector('.ctl').onclick = (e) => { e.stopPropagation(); openControl(bySlot(slot)); };
-    tile.querySelector('.kick').onclick = (e) => {
-      e.stopPropagation();
-      const s = bySlot(slot);
-      if (s && confirm(`${s.name} 연결을 끊을까요?`)) link.send({ type: 'kick', id: s.id });
-    };
-    return tile;
+    // 우클릭 메뉴
+    tile.oncontextmenu = (e) => { e.preventDefault(); showTileMenu(e, slot); };
+    tiles.push(tile);
+    tileMap[slot] = tile;
   });
-  const add = document.createElement('button'), less = document.createElement('button');
-  add.className = less.className = 'add-input';
-  add.textContent = '+ 입력 4개 추가';
-  add.id = 'addInputs';
-  add.onclick = () => setSlots(state.slots + 4);
-  less.textContent = '− 입력 4개 줄이기';
-  less.onclick = () => {
-    if (sources.some((s) => s.slot > state.slots - 4)) return alert('줄이려는 번호에 연결된 입력이 있습니다.');
-    setSlots(state.slots - 4);
-  };
-  $('tiles').replaceChildren(...tiles, ...(state.slots < 24 ? [add] : []), ...(state.slots > 8 ? [less] : []));
+  $('tiles').replaceChildren(...tiles);
+  tileSlotMap = tileMap;
 }
 
+let tileSlotMap = {};
+
+// 우클릭 메뉴
+function showTileMenu(e, slot) {
+  closeTileMenu();
+  const s = bySlot(slot);
+  const menu = document.createElement('div');
+  menu.id = 'tileMenu';
+  menu.style.cssText = `position:fixed;left:${e.clientX}px;top:${e.clientY}px;z-index:9999;background:#2a2a2a;border:1px solid #555;border-radius:6px;padding:4px 0;min-width:140px;box-shadow:0 4px 16px rgba(0,0,0,.5);`;
+  const items = [];
+  if (s) {
+    items.push(['PVW에 올리기', () => select(slot)]);
+    items.push(['바로 PGM 전환', () => { state.pvw = { ...state.pvw }; const pvw = shotSlots(state.pvw); pvw[activeBox] = slot; state.pvw.a = pvw[0]; state.pvw.b = pvw[1]; state.pvw.c = pvw[2]; state.pvw.d = pvw[3]; doTransition('cut'); }]);
+    items.push(null); // separator
+    items.push(['이름 변경', () => { const n = prompt('새 이름:', s.name); if (n) link.send({ type: 'rename', id: s.id, name: n }); }]);
+    items.push(['소리 모드 변경', () => cycleAudio(slot)]);
+    if (s.control) items.push(['원격 조종', () => openControl(s)]);
+    items.push(null);
+    items.push(['연결 끊기', () => { if (confirm(`${s.name} 연결을 끊을까요?`)) link.send({ type: 'kick', id: s.id }); }]);
+  }
+  items.forEach((item) => {
+    if (!item) { const hr = document.createElement('div'); hr.style.cssText = 'height:1px;background:#555;margin:4px 0;'; menu.appendChild(hr); return; }
+    const btn = document.createElement('div');
+    btn.textContent = item[0];
+    btn.style.cssText = 'padding:6px 16px;cursor:pointer;color:#ddd;font-size:13px;';
+    btn.onmouseenter = () => btn.style.background = '#444';
+    btn.onmouseleave = () => btn.style.background = '';
+    btn.onclick = () => { closeTileMenu(); item[1](); };
+    menu.appendChild(btn);
+  });
+  document.body.appendChild(menu);
+  setTimeout(() => document.addEventListener('click', closeTileMenu, { once: true }), 0);
+}
+function closeTileMenu() { document.getElementById('tileMenu')?.remove(); }
+
 function render() {
+  buildTiles(); // 연결 변경 시 타일 재구성
   const pvw = shotSlots(state.pvw), pgm = shotSlots(state.pgm);
-  tiles.forEach((tile, i) => {
-    const slot = i + 1, s = bySlot(slot), stream = streamOf(slot), v = tile.querySelector('video');
-    if (v.srcObject !== stream) { v.srcObject = stream; v.hidden = !stream; }
-    tile.querySelector('.empty').hidden = !!stream;
-    tile.querySelector('.text').textContent = s ? `${slot}  ${s.name}` : `${slot}`;
-    tile.querySelector('.kick').hidden = !s;
+  tiles.forEach((tile) => {
+    const slot = +tile.dataset.slot, s = bySlot(slot), stream = streamOf(slot), v = tile.querySelector('video');
+    if (v.srcObject !== stream) v.srcObject = stream;
+    tile.querySelector('.text').textContent = s?.name || '';
     tile.querySelector('.ctl').hidden = !s?.control;
     const a = tile.querySelector('.audio'), mode = state.audio[slot];
     a.textContent = mode === 'on' ? '켬' : mode === 'off' ? '끔' : '자동';
@@ -458,7 +477,7 @@ $('addTitle').onclick = async () => {
   const type = $('newType').value;
   const t = { id: randomId(4), type, line1: '', line2: '', color: '#c8252c', score1: 0, score2: 0, minutes: 5 };
   if (type === 'image' || type === 'video') {
-    const file = await pickFile(type === 'video' ? 'video/webm' : 'image/png,image/jpeg,image/gif,image/webp');
+    const file = await pickFile(type === 'video' ? 'video/webm,video/mp4,video/quicktime,video/avi,.webm,.mp4,.mov,.avi,.gif' : 'image/png,image/jpeg,image/gif,image/webp');
     Object.assign(t, { asset: file.id, name: file.name });
     titles.push(t);
     publish();
@@ -472,7 +491,7 @@ $('addTitle').onclick = async () => {
 };
 $('clearTitles').onclick = () => { titles.forEach((t) => (t.on = false)); publish(); };
 $('pickStinger').onclick = async () => {
-  const file = await pickFile('video/webm');
+  const file = await pickFile('video/webm,video/mp4,video/quicktime,video/avi,.webm,.mp4,.mov,.avi,.gif');
   state.stinger = { asset: file.id, cut: Number($('stingerCut').value) };
   save('stingerName', file.name);
   $('stingerName').textContent = file.name;

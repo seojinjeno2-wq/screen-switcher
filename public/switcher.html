@@ -37,26 +37,16 @@
       <select id="newType" aria-label="타이틀 종류">
         <option value="lower">이름 자막</option><option value="bug">코너 표시 (LIVE)</option><option value="ticker">흐르는 자막</option>
         <option value="score">점수판</option><option value="card">전체 타이틀</option><option value="clock">현재 시각</option>
-        <option value="countdown">카운트다운</option><option value="image">그림 파일 (PNG)</option><option value="video">움직이는 타이틀 (WebM)</option>
+        <option value="countdown">카운트다운</option><option value="image">그림 파일 (PNG)</option><option value="video">움직이는 타이틀 (MP4/WebM/MOV)</option>
       </select>
       <button id="addTitle">추가</button>
       <button id="clearTitles">모두 내리기</button>
     </div>
 
-    <h3>내 컴퓨터 소스 (카메라 · 캡처보드)</h3>
-    <div id="localList" class="titles" style="flex:none;max-height:140px"></div>
-    <div class="foot">
-      <select id="devices" aria-label="카메라 선택"></select>
-      <button id="addCam">넣기</button>
-      <button id="addScreen">내 화면</button>
-      <button id="addMovie">동영상 파일</button>
-      <label class="dim"><input type="checkbox" id="loopMovie" checked style="width:auto"> 반복</label>
-    </div>
-
     <h3>화면 효과 (송출 화면)</h3>
     <div class="fx"><button data-fx="gray">흑백</button><button data-fx="blur">흐리게</button><button data-fx="punch">확대</button><button data-fx="mirror">좌우 반전</button></div>
 
-    <h3>스팅어 (전환용 WebM)</h3>
+    <h3>스팅어 (전환용 영상 — MP4/WebM/MOV)</h3>
     <div class="foot">
       <button id="pickStinger">파일 선택</button>
       <select id="stingerCut" aria-label="화면이 바뀌는 시점"><option value="200">0.2초에 바뀜</option><option value="500">0.5초에 바뀜</option><option value="800">0.8초에 바뀜</option><option value="1200">1.2초에 바뀜</option></select>
@@ -87,6 +77,13 @@
   <select id="duration" aria-label="전환 시간"><option value="300">0.3초</option><option value="500">0.5초</option><option value="800">0.8초</option><option value="1000">1초</option><option value="2000">2초</option></select>
   <button class="ftb" id="ftb">FTB</button>
   <span class="spacer"></span>
+  <span class="group add-source">
+    <select id="devices" aria-label="카메라 선택" style="max-width:120px"></select>
+    <button id="addCam" title="카메라 / 캡처보드 추가">+캠</button>
+    <button id="addScreen" title="내 화면 캡처 추가">+화면</button>
+    <button id="addMovie" title="동영상 파일 추가">+영상</button>
+    <label class="dim" style="font-size:11px"><input type="checkbox" id="loopMovie" checked style="width:auto"> 반복</label>
+  </span>
   <span id="clock"></span>
 </footer>
 <input type="file" id="file" hidden>

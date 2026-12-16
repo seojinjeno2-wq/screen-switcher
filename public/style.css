@@ -68,6 +68,7 @@ button:focus-visible, select:focus-visible, input:focus-visible { outline: 1px s
 .monitor.pgm > .label, .tile.is-pgm .label { background: var(--pgm); color: #fff; }
 .shotbar { display: flex; flex-wrap: wrap; align-items: center; gap: 6px; padding: 7px 0; }
 .grid { display: grid; grid-template-columns: repeat(auto-fill, minmax(170px, 1fr)); gap: 4px; }
+.grid:empty::after { content: '소스가 없습니다. 아래에서 추가하거나 공유 링크로 참가자를 초대하세요.'; display: block; grid-column: 1/-1; text-align: center; color: #4a4a4a; padding: 60px 20px; font-size: 13px; }
 .add-input { border-style: dashed; color: var(--dim); min-height: 80px; }
 .empty { position: absolute; inset: 0; display: grid; place-items: center; color: #4a4a4a; font-size: 12px; }
 .meter { position: absolute; z-index: 10; left: 3px; bottom: 3px; width: 4px; height: 0; max-height: 75%; background: #35c15f; }
@@ -90,6 +91,9 @@ button.on { background: #555; box-shadow: inset 0 -3px 0 #e0a32e; }
 .group button { border-radius: 0; margin-left: -1px; }
 .controls button.ftb.on { background: var(--pgm); border-color: var(--pgm); color: #fff; box-shadow: none; }
 #clock { font: 15px Consolas, 'Cascadia Mono', monospace; color: var(--dim); }
+.add-source { gap: 4px; align-items: center; margin-left: 8px; }
+.add-source select { max-width: 130px; font-size: 11px; }
+.add-source button { font-size: 11px; padding: 5px 8px; background: #333; }
 dialog { margin: auto; background: var(--panel); color: inherit; border: 1px solid #555; border-radius: 3px; padding: 18px; width: 440px; max-height: 85vh; }
 dialog::backdrop { background: #000a; }
 dialog p { margin-top: 6px; }

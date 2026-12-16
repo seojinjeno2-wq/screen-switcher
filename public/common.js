@@ -67,7 +67,7 @@ function createSender({ code, clientId, name, kind, stream, control, iceServers,
     if (!p.encodings?.length) return;
     const live = tally.pgm || tally.pvw;
     const height = sender.track.getSettings().height || 1080;
-    const [maxH, bitrate] = role === 'output' ? (live ? [1080, 6e6] : [540, 1e6]) : (live ? [720, 2.5e6] : [360, 6e5]);
+    const [maxH, bitrate] = role === 'output' ? (live ? [1080, 8e6] : [720, 2e6]) : (live ? [1080, 4e6] : [540, 1.5e6]);
     p.encodings[0].maxBitrate = bitrate;
     p.encodings[0].scaleResolutionDownBy = Math.max(1, height / maxH);
     p.degradationPreference = 'maintain-framerate';
