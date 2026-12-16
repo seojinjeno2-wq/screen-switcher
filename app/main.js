@@ -176,14 +176,14 @@ async function listEncoders() {
   encoderList = ENCODERS.filter((e) => e.id === 'auto' || text.includes(e.id));
   return encoderList;
 }
-const castState = (text) => win?.webContents.send('cast-state', { on: castOn, text });
+const castState = (text) => { if (win && !win.isDestroyed()) win.webContents.send('cast-state', { on: castOn, text }); };
 
 function stopCast(text) {
   castOn = false;
   try { ff?.stdin.end(); } catch {}
   ff?.kill('SIGKILL');
   ff = null;
-  castWin?.destroy();
+  if (castWin && !castWin.isDestroyed()) castWin.destroy();
   castWin = null;
   castState(text || '');
 }
@@ -337,7 +337,7 @@ else {
       });
       if (answer !== 1) e.preventDefault();
     });
-    win.on('closed', () => { endControl(); stopCast(); win = null; });
+    win.on('closed', () => { win = null; endControl(); stopCast(); });
     sharedDisplay = screen.getPrimaryDisplay(); // 모니터를 고르기 전 기본값
     registerShortcuts();
     if (configured) openMain(); else openSetup();
