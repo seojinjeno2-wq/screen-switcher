@@ -1,13 +1,10 @@
 name: Windows app build
-
 on:
   push:
     paths: ['app/**', '.github/workflows/build-app.yml']
   workflow_dispatch:
-
 permissions:
   contents: write
-
 jobs:
   build:
     runs-on: windows-latest
@@ -18,13 +15,12 @@ jobs:
           node-version: 20
       - run: npm install
         working-directory: app
-      - run: npx electron-builder --win portable --x64
+      - run: npx electron-builder --win nsis --x64
         working-directory: app
       - uses: actions/upload-artifact@v4
         with:
-          name: Switcher-exe
-          path: app/dist/Switcher.exe
-      - name: Release
-        run: gh release create "v${{ github.run_number }}" "app/dist/Switcher.exe" --title "Switcher v${{ github.run_number }}" --notes "Switcher Windows app"
+          name: Switcher-Setup
+          path: app/dist/Switcher-Setup.exe
+      - run: gh release create "v${{ github.run_number }}" app/dist/Switcher-Setup.exe --title "Switcher v${{ github.run_number }}" --notes "Switcher Windows 설치 파일"
         env:
-          GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
