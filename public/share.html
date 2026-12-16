@@ -32,10 +32,11 @@
   <video id="preview" autoplay muted playsinline hidden></video>
   <p id="status"></p>
   <div class="tally-btns" id="tallyBtns" hidden>
-    <button id="stop">공유 중지</button>
+    <button id="stop" style="background:#c8252c;border-color:#c8252c;color:#fff">공유 중지</button>
     <button id="flip" hidden>카메라 전환</button>
     <button id="tallyBtn" hidden>탤리</button>
   </div>
+  <button id="backBtn" hidden onclick="location.reload()" style="width:100%;padding:10px;margin-top:8px;background:#444;border:1px solid #555;border-radius:6px;color:#ddd;cursor:pointer">← 처음으로 돌아가기</button>
   <p class="dim">컴퓨터 소리도 보내려면 화면 선택 창에서 "오디오 공유"를 켜세요. 화면 공유는 PC의 Chrome이나 Edge를 권장합니다.</p>
 </main>
 <div id="tallyOverlay">

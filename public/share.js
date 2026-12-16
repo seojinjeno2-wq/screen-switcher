@@ -87,6 +87,7 @@ function stop(message) {
   $('form').hidden = false;
   $('tallyBtns').hidden = true;
   $('preview').hidden = true;
+  $('backBtn').hidden = true;
   $('tallyOverlay').className = '';
   say(message || '');
 }
@@ -130,6 +131,7 @@ $('form').onsubmit = async (e) => {
   const code = $('code').value, kind = $('kind').value;
   if (code.length !== 6) return say('코드 6자리를 입력하세요.');
   $('form').hidden = true;
+  $('backBtn').hidden = false;
   say('공유할 화면을 선택하세요…');
   try {
     const video = { width: { ideal: 1920 }, height: { ideal: 1080 }, frameRate: { ideal: 30 } };
