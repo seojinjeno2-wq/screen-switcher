@@ -52,7 +52,7 @@ async function addViewer(id, role) {
 
 function showTally() {
   $('preview').className = tally.pgm ? 'pgm' : tally.pvw ? 'pvw' : '';
-  say(`${slot}번으로 공유 중${tally.pgm ? ' · 🔴 방송 중' : tally.pvw ? ' · 🟢 대기(프리뷰)' : ''}`);
+  say(`${slot}번으로 공유 중${tally.pgm ? ' · 방송 중' : tally.pvw ? ' · 대기' : ''}`);
 }
 
 function stop(message) {

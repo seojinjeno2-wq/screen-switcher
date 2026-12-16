@@ -8,7 +8,13 @@ const { WebSocketServer } = require('ws');
 
 const PORT = Number(process.env.PORT || 3000);
 const PUBLIC = path.join(__dirname, 'public');
-const MAX_SLOTS = 8;
+const MAX_SLOTS = 24;
+const LAYOUTS = ['full', 'pip', 'split', 'quad'];
+const ASSET_TYPES = ['image/png', 'image/jpeg', 'image/gif', 'image/webp', 'video/webm'];
+const ASSET_MAX = 20e6, ROOM_MAX = 80e6, TOTAL_MAX = 200e6;
+// 설정하면 이 비밀번호를 아는 앱만 스위처(방)를 만들 수 있습니다.
+const APP_PASSWORD = process.env.APP_PASSWORD || '';
+const digest = (s) => crypto.createHash('sha256').update(String(s)).digest();
 const rooms = new Map();
 const failures = new Map(); // IP별 잘못된 코드 입력 횟수
 
@@ -25,8 +31,34 @@ function iceServers() {
 const TYPES = { '.html': 'text/html', '.js': 'text/javascript', '.css': 'text/css' };
 const ROUTES = { '/': 'switcher.html', '/share': 'share.html', '/program': 'program.html' };
 
+const assetBytes = (room) => [...room.assets.values()].reduce((n, a) => n + a.data.length, 0);
+
+function asset(req, res, url) {
+  const room = rooms.get(url.searchParams.get('code'));
+  const id = url.pathname.slice('/asset/'.length);
+  const done = (status) => { res.writeHead(status); res.end(); };
+  if (!room || !/^[a-f0-9]{32}$/.test(id)) return done(404);
+  if (req.method === 'GET' || req.method === 'HEAD') {
+    const a = room.assets.get(id);
+    if (!a) return done(404);
+    res.writeHead(200, { 'content-type': a.type, 'content-length': a.data.length, 'x-content-type-options': 'nosniff' });
+    return res.end(req.method === 'HEAD' ? undefined : a.data);
+  }
+  if (req.method !== 'PUT' || req.headers['x-host-key'] !== room.hostKey) return done(403);
+  const type = req.headers['content-type'];
+  const length = Number(req.headers['content-length']);
+  const total = [...rooms.values()].reduce((n, r) => n + assetBytes(r), 0);
+  if (!ASSET_TYPES.includes(type)) return done(415);
+  if (!length || length > ASSET_MAX || assetBytes(room) + length > ROOM_MAX || total + length > TOTAL_MAX) return done(413);
+  const chunks = [];
+  let size = 0;
+  req.on('data', (c) => { size += c.length; if (size > ASSET_MAX) req.destroy(); else chunks.push(c); });
+  req.on('end', () => { room.assets.set(id, { type, data: Buffer.concat(chunks) }); done(204); });
+}
+
 const server = http.createServer((req, res) => {
   const url = new URL(req.url, 'http://x');
+  if (url.pathname.startsWith('/asset/')) return asset(req, res, url);
   if (url.pathname === '/favicon.ico') { res.writeHead(204); return res.end(); }
   if (url.pathname === '/config') {
     res.writeHead(200, { 'content-type': 'application/json', 'cache-control': 'no-store' });
@@ -58,23 +90,62 @@ function broadcastSources(room) {
 }
 function sendTally(room) {
   for (const s of room.sources.values()) {
-    send(s.ws, { type: 'tally', pgm: !room.state.ftb && room.state.pgm === s.slot, pvw: room.state.pvw === s.slot });
+    send(s.ws, { type: 'tally', pgm: !room.state.ftb && onScreen(room.state.pgm).includes(s.slot), pvw: onScreen(room.state.pvw).includes(s.slot) });
   }
 }
 function freeSlot(room, wanted) {
+  const max = room.state.slots;
   const used = new Set([...room.sources.values()].map((s) => s.slot));
-  if (wanted && !used.has(wanted)) return wanted;
+  if (wanted && wanted <= max && !used.has(wanted)) return wanted;
   const reserved = new Set(room.memory.values());
-  for (let i = 1; i <= MAX_SLOTS; i++) if (!used.has(i) && !reserved.has(i)) return i;
-  for (let i = 1; i <= MAX_SLOTS; i++) if (!used.has(i)) return i;
+  for (let i = 1; i <= max; i++) if (!used.has(i) && !reserved.has(i)) return i;
+  for (let i = 1; i <= max; i++) if (!used.has(i)) return i;
   return 0;
 }
 
-const TRANSITIONS = ['cut', 'fade', 'dip', 'wipe', 'slide'];
+const TRANSITIONS = ['cut', 'fade', 'dip', 'flash', 'wipe', 'wipedown', 'slide', 'zoom', 'blur', 'circle', 'stinger'];
 const slotOrNull = (n) => (Number.isInteger(n) && n >= 1 && n <= MAX_SLOTS ? n : null);
+const clamp = (n, min, max, d) => (Number.isFinite(n) ? Math.min(max, Math.max(min, n)) : d);
+const emptyShot = () => ({ layout: 'full', slots: [null, null, null, null] });
+const shot = (v) => ({
+  layout: LAYOUTS.includes(v?.layout) ? v.layout : 'full',
+  slots: [0, 1, 2, 3].map((i) => slotOrNull(v?.slots?.[i])),
+});
+const onScreen = (s) => s.slots.slice(0, { full: 1, pip: 2, split: 2, quad: 4 }[s.layout]);
+const defaultState = () => ({
+  pgm: emptyShot(), pvw: emptyShot(), transition: 'fade', duration: 800, ftb: false, slots: 8,
+  pip: { pos: 'br', size: 30 }, fx: {}, audio: {}, overlays: [], stinger: null,
+});
+const cleanState = (m) => ({
+  pgm: shot(m.pgm), pvw: shot(m.pvw),
+  transition: TRANSITIONS.includes(m.transition) ? m.transition : 'cut',
+  duration: clamp(m.duration, 100, 5000, 800),
+  ftb: !!m.ftb,
+  slots: Math.round(clamp(m.slots, 4, MAX_SLOTS, 8)),
+  pip: { pos: ['tl', 'tr', 'bl', 'br'].includes(m.pip?.pos) ? m.pip.pos : 'br', size: clamp(m.pip?.size, 15, 50, 30) },
+  fx: Object.fromEntries(['gray', 'blur', 'punch', 'mirror'].map((k) => [k, !!m.fx?.[k]])),
+  audio: Object.fromEntries(Object.entries(m.audio || {}).filter(([k, v]) => slotOrNull(Number(k)) && (v === 'on' || v === 'off'))),
+  overlays: Array.isArray(m.overlays) ? m.overlays.slice(0, 16).filter((o) => o && typeof o === 'object') : [],
+  stinger: /^[a-f0-9]{32}$/.test(m.stinger?.asset) ? { asset: m.stinger.asset, cut: clamp(m.stinger.cut, 0, 5000, 500) } : null,
+});
+
+function attempts(ip) {
+  const fail = failures.get(ip) || { n: 0, until: Date.now() + 60000 };
+  if (Date.now() > fail.until) { fail.n = 0; fail.until = Date.now() + 60000; }
+  failures.set(ip, fail);
+  return fail;
+}
 
 function join(ws, m, ip) {
   if (m.role === 'host') {
+    if (APP_PASSWORD) {
+      const fail = attempts(`auth ${ip}`);
+      if (fail.n >= 10) return send(ws, { type: 'error', reason: 'too-many' });
+      if (!crypto.timingSafeEqual(digest(m.password || ''), digest(APP_PASSWORD))) {
+        fail.n++;
+        return send(ws, { type: 'error', reason: 'auth' });
+      }
+    }
     let room = rooms.get(m.code);
     if (!room || room.hostKey !== m.key) {
       // 서버가 재시작된 경우, 비어 있으면 쓰던 코드와 키를 그대로 복구
@@ -82,8 +153,8 @@ function join(ws, m, ip) {
       const code = restore ? m.code : newCode();
       room = {
         code, hostKey: restore ? m.key : token(), outKey: restore ? m.outKey : token(),
-        host: null, outputs: new Set(), sources: new Map(), memory: new Map(), touched: Date.now(),
-        state: { pgm: null, pvw: null, transition: 'fade', duration: 800, ftb: false },
+        host: null, outputs: new Set(), sources: new Map(), memory: new Map(), assets: new Map(), touched: Date.now(),
+        state: defaultState(), fresh: true,
       };
       rooms.set(code, room);
     }
@@ -93,17 +164,16 @@ function join(ws, m, ip) {
     }
     room.host = ws;
     Object.assign(ws, { room, role: 'host' });
-    send(ws, { type: 'joined', id: ws.id, code: room.code, key: room.hostKey, outKey: room.outKey, state: room.state, sources: sourceList(room) });
+    send(ws, { type: 'joined', id: ws.id, locked: !!APP_PASSWORD, fresh: room.fresh, code: room.code, key: room.hostKey, outKey: room.outKey, state: room.state, sources: sourceList(room) });
     for (const s of room.sources.values()) send(s.ws, { type: 'viewer-joined', id: ws.id, role: 'host' });
     return;
   }
 
-  const fail = failures.get(ip) || { n: 0, until: Date.now() + 60000 };
-  if (Date.now() > fail.until) { fail.n = 0; fail.until = Date.now() + 60000; }
+  const fail = attempts(ip);
   if (fail.n >= 20) return send(ws, { type: 'error', reason: 'too-many' });
   const room = rooms.get(String(m.code || ''));
   if (!room || (m.role === 'output' && m.key !== room.outKey)) {
-    fail.n++; failures.set(ip, fail);
+    fail.n++;
     return send(ws, { type: 'error', reason: 'no-room' });
   }
 
@@ -155,12 +225,8 @@ wss.on('connection', (ws, req) => {
       const target = ws.role === 'source' ? viewers(room).find((v) => v.id === m.to) : room.sources.get(m.to)?.ws;
       send(target, { type: 'signal', from: ws.id, data: m.data });
     } else if (m.type === 'state' && ws.role === 'host') {
-      room.state = {
-        pgm: slotOrNull(m.pgm), pvw: slotOrNull(m.pvw),
-        transition: TRANSITIONS.includes(m.transition) ? m.transition : 'cut',
-        duration: Math.min(5000, Math.max(100, Number(m.duration) || 800)),
-        ftb: !!m.ftb,
-      };
+      room.state = cleanState(m.state || {});
+      room.fresh = false;
       room.outputs.forEach((o) => send(o, { type: 'state', state: room.state }));
       sendTally(room);
     } else if (m.type === 'kick' && ws.role === 'host') {
@@ -169,6 +235,7 @@ wss.on('connection', (ws, req) => {
     } else if (m.type === 'new-code' && ws.role === 'host') {
       rooms.delete(room.code);
       room.code = newCode();
+      room.assets.clear();
       room.outKey = token();
       rooms.set(room.code, room);
       for (const s of room.sources.values()) { send(s.ws, { type: 'kicked' }); s.ws.close(); }

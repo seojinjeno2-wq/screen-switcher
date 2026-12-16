@@ -1,39 +1,82 @@
 <!doctype html>
 <html lang="ko">
-<head><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1"><title>화면 스위처</title><link rel="stylesheet" href="style.css"></head>
-<body>
-<div class="top">
-  <span>공유 코드</span><span class="code" id="code">------</span>
+<head><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1"><title>스위처</title><link rel="stylesheet" href="style.css"></head>
+<body class="sw">
+<header class="top">
+  <span class="dim">코드</span><span class="code" id="code">------</span>
   <button id="copyShare">공유 링크 복사</button>
   <button id="copyObs">OBS 주소 복사</button>
-  <button id="newCode">코드 새로 만들기</button>
+  <button id="newCode">새 코드</button>
   <span class="spacer"></span>
-  <span id="status">연결 중…</span>
+  <span class="dim" id="status">연결 중</span>
+  <button id="openKeys">단축키</button>
+  <button id="settings" hidden>연결 설정</button>
+</header>
+<div class="work">
+  <main class="board">
+    <div class="stage-area">
+      <div class="monitors">
+        <div class="monitor pvw"><div class="view"><div id="pvw"></div></div><div class="label" id="pvwLabel">PVW</div></div>
+        <div class="monitor pgm"><div class="view"><div id="pgm"></div></div><div class="label" id="pgmLabel">PGM</div></div>
+      </div>
+    </div>
+    <div class="shotbar">
+      <span class="group" id="layouts"><button data-layout="full">전체</button><button data-layout="pip">PIP</button><button data-layout="split">좌우</button><button data-layout="quad">4분할</button></span>
+      <span class="group" id="boxes"></span>
+      <span id="pipOptions">
+        <select id="pipPos" aria-label="PIP 위치"><option value="br">오른쪽 아래</option><option value="bl">왼쪽 아래</option><option value="tr">오른쪽 위</option><option value="tl">왼쪽 위</option></select>
+        <select id="pipSize" aria-label="PIP 크기"><option value="22">작게</option><option value="30">보통</option><option value="42">크게</option></select>
+      </span>
+    </div>
+    <div class="grid" id="tiles"></div>
+  </main>
+  <aside class="side">
+    <h3>자막 · 타이틀</h3>
+    <div class="titles" id="titles"></div>
+    <div class="foot">
+      <select id="newType" aria-label="타이틀 종류">
+        <option value="lower">이름 자막</option><option value="bug">코너 표시 (LIVE)</option><option value="ticker">흐르는 자막</option>
+        <option value="score">점수판</option><option value="card">전체 타이틀</option><option value="clock">현재 시각</option>
+        <option value="countdown">카운트다운</option><option value="image">그림 파일 (PNG)</option><option value="video">움직이는 타이틀 (WebM)</option>
+      </select>
+      <button id="addTitle">추가</button>
+      <button id="clearTitles">모두 내리기</button>
+    </div>
+    <h3>화면 효과 (송출 화면)</h3>
+    <div class="fx"><button data-fx="gray">흑백</button><button data-fx="blur">흐리게</button><button data-fx="punch">확대</button><button data-fx="mirror">좌우 반전</button></div>
+    <h3>스팅어 (전환용 WebM)</h3>
+    <div class="foot">
+      <button id="pickStinger">파일 선택</button>
+      <select id="stingerCut" aria-label="화면이 바뀌는 시점"><option value="200">0.2초에 바뀜</option><option value="500">0.5초에 바뀜</option><option value="800">0.8초에 바뀜</option><option value="1200">1.2초에 바뀜</option></select>
+      <span class="dim" id="stingerName">선택 안 됨</span>
+    </div>
+  </aside>
+</div>
+<footer class="controls">
+  <button class="big" id="cut">CUT</button>
+  <button class="big" id="auto">AUTO</button>
+  <span class="group">
+    <button data-t="fade">FADE</button><button data-t="dip">DIP</button><button data-t="flash">FLASH</button><button data-t="wipe">WIPE</button><button data-t="wipedown">WIPE↓</button><button data-t="slide">SLIDE</button><button data-t="zoom">ZOOM</button><button data-t="blur">BLUR</button><button data-t="circle">CIRCLE</button><button data-t="stinger">STINGER</button>
+  </span>
+  <select id="duration" aria-label="전환 시간"><option value="300">0.3초</option><option value="500">0.5초</option><option value="800">0.8초</option><option value="1000">1초</option><option value="2000">2초</option></select>
+  <button class="ftb" id="ftb">FTB</button>
+  <span class="spacer"></span>
   <span id="clock"></span>
-  <button id="openKeys">단축키 설정</button>
-</div>
-<div class="board">
-  <div class="grid">
-    <div class="monitor pvw"><video id="pvw" autoplay muted playsinline></video><span class="label" id="pvwLabel">PVW</span></div>
-    <div class="monitor pgm"><div id="pgm"></div><span class="label" id="pgmLabel">PGM</span></div>
-  </div>
-  <div class="grid" id="tiles" style="margin-top:4px"></div>
-  <div class="controls">
-    <button class="big" id="cut">CUT</button>
-    <button class="big" id="auto">AUTO</button>
-    <button data-t="fade">FADE</button>
-    <button data-t="dip">DIP</button>
-    <button data-t="wipe">WIPE</button>
-    <button data-t="slide">SLIDE</button>
-    <label>시간 <select id="duration"><option value="300">0.3초</option><option value="500">0.5초</option><option value="800">0.8초</option><option value="1000">1초</option><option value="2000">2초</option></select></label>
-    <button class="ftb" id="ftb">FTB (검은 화면)</button>
-  </div>
-</div>
+</footer>
+<input type="file" id="file" hidden>
 <dialog id="keys">
-  <b>단축키 설정</b>
-  <p style="margin-top:6px;color:#aaa">바꿀 버튼을 누른 뒤 원하는 키를 누르세요. (Esc: 취소)</p>
+  <b>단축키</b>
+  <p class="dim">바꿀 항목을 누른 뒤 원하는 키를 누르세요. Esc는 취소입니다.</p>
   <div class="keys" id="keyList"></div>
+  <p class="dim" id="globalHelp" hidden>다른 프로그램을 쓰는 중에도 작동: Ctrl+Alt+1~8, Ctrl+Alt+Space(CUT), Ctrl+Alt+Enter(AUTO), Ctrl+Alt+B(FTB), Ctrl+Alt+F1~F8(타이틀)</p>
   <button id="resetKeys">기본값</button> <button id="closeKeys">닫기</button>
+</dialog>
+<dialog id="editor">
+  <form method="dialog">
+    <b id="editorName">타이틀</b>
+    <div class="keys" id="fields"></div>
+    <button value="save">저장</button> <button value="cancel">취소</button> <button value="delete">삭제</button>
+  </form>
 </dialog>
 <script src="common.js"></script>
 <script src="switcher.js"></script>
