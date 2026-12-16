@@ -21,9 +21,9 @@
       "target": ["nsis"]
     },
     "nsis": {
-      "oneClick": true,
+      "oneClick": false,
       "perMachine": false,
-      "allowToChangeInstallationDirectory": false,
+      "allowToChangeInstallationDirectory": true,
       "artifactName": "Switcher-Setup.exe"
     }
   }
