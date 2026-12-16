@@ -1,0 +1,21 @@
+<!doctype html>
+<html lang="ko">
+<head><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1"><title>화면 공유</title><link rel="stylesheet" href="style.css"></head>
+<body>
+<main class="share">
+  <h2>화면 공유</h2>
+  <form id="form" style="display:flex;flex-direction:column;gap:12px">
+    <input id="code" inputmode="numeric" maxlength="6" placeholder="000000" autocomplete="off" required aria-label="공유 코드 6자리">
+    <input id="name" maxlength="20" placeholder="이름 (선택)">
+    <select id="kind"><option value="screen">내 화면 공유</option><option value="camera">카메라 공유</option></select>
+    <button class="primary">공유 시작</button>
+  </form>
+  <video id="preview" autoplay muted playsinline hidden></video>
+  <p id="status"></p>
+  <button id="stop" hidden>공유 중지</button>
+  <p style="color:#999">컴퓨터 소리도 보내려면 화면 선택 창에서 "오디오 공유"를 켜세요. 화면 공유는 PC의 Chrome/Edge를 권장합니다.</p>
+</main>
+<script src="common.js"></script>
+<script src="share.js"></script>
+</body>
+</html>

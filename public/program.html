@@ -1,0 +1,45 @@
+<!doctype html>
+<html lang="ko">
+<head><meta charset="utf-8"><title>PROGRAM</title><link rel="stylesheet" href="style.css">
+<style>html,body{width:100%;height:100%;overflow:hidden;background:#000}#pgm{width:100vw;height:100vh}</style></head>
+<body>
+<div id="pgm"></div>
+<script src="common.js"></script>
+<script>
+'use strict';
+const q = new URLSearchParams(location.search);
+const mixer = createMixer(document.getElementById('pgm'), { audio: true });
+const streams = new Map();
+let sources = [], link, receiver;
+function apply(state) {
+  mixer.setFtb(state.ftb, state.duration);
+  mixer.take(state.pgm, state.transition, state.duration);
+}
+function attach(id) {
+  const s = sources.find((x) => x.id === id);
+  if (s && streams.has(id)) mixer.set(s.slot, streams.get(id));
+}
+(async () => {
+  const config = await getConfig();
+  receiver = createReceiver({
+    iceServers: config.iceServers,
+    signal: (to, data) => link.send({ type: 'signal', to, data }),
+    onStream: (id, stream) => { streams.set(id, stream); attach(id); },
+    onGone: (id) => { const s = sources.find((x) => x.id === id); streams.delete(id); if (s) mixer.remove(s.slot); },
+  });
+  link = connect({
+    hello: () => ({ role: 'output', code: q.get('room'), key: q.get('key') }),
+    onDown: () => { receiver.reset(); sources = []; },
+    onMessage: (m) => {
+      if (m.type === 'joined') { sources = m.sources; apply({ ...m.state, transition: 'cut' }); }
+      else if (m.type === 'sources') { sources = m.sources; streams.forEach((_, id) => attach(id)); }
+      else if (m.type === 'peer-left') { receiver.drop(m.id); sources = sources.filter((s) => s.id !== m.id); }
+      else if (m.type === 'state') apply(m.state);
+      else if (m.type === 'signal') receiver.handle(m.from, m.data);
+      else if (m.type === 'error') link.retry(10000);
+    },
+  });
+})();
+</script>
+</body>
+</html>
