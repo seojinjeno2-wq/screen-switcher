@@ -1,6 +1,6 @@
 'use strict';
 const $ = (id) => document.getElementById(id);
-const appApi = window.guest || null; // 참가자용 앱에서 열었을 때
+const appApi = window.guest || null;
 let sender = null, stream = null, config = null, hostId = null, controlling = false;
 
 let clientId;
@@ -27,11 +27,49 @@ if (appApi) {
 }
 
 let tally = {};
+let tallyMode = false;
+let torchOn = false;
+let facingMode = 'user';
+
 function showState() {
   const slot = sender?.slot || 0;
   $('preview').className = tally.pgm ? 'pgm' : tally.pvw ? 'pvw' : '';
   const where = tally.pgm ? ' · 방송 중' : tally.pvw ? ' · 대기' : '';
   say(`${slot}번으로 공유 중${where}${controlling ? ' · 진행자가 내 컴퓨터를 조종 중 (중지: Ctrl+Alt+Q)' : ''}`);
+  updateTally();
+  updateTorch();
+}
+
+// 탤리 오버레이
+function updateTally() {
+  const overlay = $('tallyOverlay');
+  if (!tallyMode) { overlay.className = ''; return; }
+  if (tally.pgm) {
+    overlay.className = 'on pgm';
+    overlay.querySelector('.label').textContent = 'ON AIR';
+  } else if (tally.pvw) {
+    overlay.className = 'on pvw';
+    overlay.querySelector('.label').textContent = 'NEXT';
+  } else {
+    overlay.className = 'on';
+    overlay.style.background = 'rgba(0,0,0,.7)';
+    overlay.querySelector('.label').textContent = 'STANDBY';
+  }
+}
+
+// 토치(플래시) — PGM이면 켜기
+async function updateTorch() {
+  if (!stream || $('kind').value !== 'camera') return;
+  const track = stream.getVideoTracks()[0];
+  if (!track) return;
+  try {
+    const caps = track.getCapabilities?.() || {};
+    if (!caps.torch) return;
+    const want = !!tally.pgm;
+    if (want === torchOn) return;
+    await track.applyConstraints({ advanced: [{ torch: want }] });
+    torchOn = want;
+  } catch {}
 }
 
 function stop(message) {
@@ -41,14 +79,18 @@ function stop(message) {
   stream = null;
   tally = {};
   controlling = false;
+  torchOn = false;
+  tallyMode = false;
   appApi?.endControl();
   $('form').hidden = false;
-  $('preview').hidden = $('stop').hidden = true;
+  $('tallyBtns').hidden = true;
+  $('preview').hidden = true;
+  $('tallyOverlay').className = '';
   say(message || '');
 }
 
 async function onControl(m) {
-  if (!guest) return;
+  if (!appApi) return;
   hostId = m.from;
   const d = m.data || {};
   const reply = (data) => sender?.send({ type: 'control', to: m.from, data });
@@ -90,20 +132,76 @@ $('form').onsubmit = async (e) => {
   try {
     const video = { width: { ideal: 1920 }, height: { ideal: 1080 }, frameRate: { ideal: 30 } };
     stream = kind === 'camera'
-      ? await navigator.mediaDevices.getUserMedia({ video, audio: true })
+      ? await navigator.mediaDevices.getUserMedia({ video: { ...video, facingMode }, audio: true })
       : await navigator.mediaDevices.getDisplayMedia({ video, audio: true });
     config = await getConfig();
   } catch (err) {
-    return stop(window.isSecureContext ? '화면이나 카메라를 쓸 수 없습니다. 취소했거나 권한이 없습니다.' : 'https 주소로 접속해야 화면 공유가 됩니다.');
+    return stop(window.isSecureContext ? '화면/카메라 사용이 취소되었거나 허용되지 않았습니다.' : 'https 주소로 접속해야 화면 공유가 됩니다.');
   }
   stream.getVideoTracks()[0].onended = () => stop('공유를 중지했습니다.');
   $('preview').srcObject = stream;
-  $('preview').hidden = $('stop').hidden = false;
+  $('preview').hidden = false;
+  $('tallyBtns').hidden = false;
+  $('flip').hidden = kind !== 'camera';
+  $('tallyBtn').hidden = kind !== 'camera';
   say('연결 중…');
-  const allowControl = !!appApi && kind === 'screen' && $('allowControl').checked;
+  const allowControl = !!appApi && kind === 'screen' && $('allowControl')?.checked;
   sender = createSender({
     code, clientId, kind, stream, iceServers: config.iceServers,
     name: $('name').value, control: allowControl, onEvent,
   });
 };
+
 $('stop').onclick = () => stop('공유를 중지했습니다.');
+
+// 카메라 전환 (전면 ↔ 후면)
+$('flip').onclick = async () => {
+  if (!stream || $('kind').value !== 'camera') return;
+  facingMode = facingMode === 'user' ? 'environment' : 'user';
+  try {
+    const newStream = await navigator.mediaDevices.getUserMedia({
+      video: { facingMode, width: { ideal: 1920 }, height: { ideal: 1080 }, frameRate: { ideal: 30 } },
+      audio: true,
+    });
+    const oldVideo = stream.getVideoTracks()[0];
+    const newVideo = newStream.getVideoTracks()[0];
+    newVideo.onended = () => stop('공유를 중지했습니다.');
+    if (sender?.pc) {
+      const videoSender = sender.pc.getSenders().find((s) => s.track?.kind === 'video');
+      if (videoSender) await videoSender.replaceTrack(newVideo);
+    }
+    oldVideo.stop();
+    stream.removeTrack(oldVideo);
+    stream.addTrack(newVideo);
+    const oldAudio = stream.getAudioTracks()[0];
+    const newAudio = newStream.getAudioTracks()[0];
+    if (oldAudio && newAudio && sender?.pc) {
+      const audioSender = sender.pc.getSenders().find((s) => s.track?.kind === 'audio');
+      if (audioSender) await audioSender.replaceTrack(newAudio);
+      oldAudio.stop();
+      stream.removeTrack(oldAudio);
+      stream.addTrack(newAudio);
+    }
+    $('preview').srcObject = stream;
+    torchOn = false;
+    updateTorch();
+  } catch { facingMode = facingMode === 'user' ? 'environment' : 'user'; }
+};
+
+// 탤리 모드 토글
+$('tallyBtn').onclick = () => {
+  tallyMode = !tallyMode;
+  $('tallyBtn').textContent = tallyMode ? '탤리 끄기' : '탤리';
+  $('tallyBtn').style.background = tallyMode ? '#c8252c' : '';
+  $('tallyBtn').style.borderColor = tallyMode ? '#c8252c' : '';
+  updateTally();
+};
+
+// 탤리 오버레이 닫기
+$('tallyExit').onclick = () => {
+  tallyMode = false;
+  $('tallyBtn').textContent = '탤리';
+  $('tallyBtn').style.background = '';
+  $('tallyBtn').style.borderColor = '';
+  $('tallyOverlay').className = '';
+};
