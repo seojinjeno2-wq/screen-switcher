@@ -1,0 +1,113 @@
+* { box-sizing: border-box; margin: 0; padding: 0; }
+:root { --bg: #161616; --panel: #222; --line: #383838; --text: #ddd; --dim: #8a8a8a; --pvw: #1f9d47; --pgm: #c8252c; }
+body { background: var(--bg); color: var(--text); font: 13px 'Segoe UI', 'Malgun Gothic', 'Apple SD Gothic Neo', sans-serif; }
+button, select, input { font: inherit; color: inherit; background: #2c2c2c; border: 1px solid #444; border-radius: 2px; padding: 5px 12px; }
+button { cursor: pointer; }
+button:hover { background: #353535; }
+button:active { background: #404040; }
+button:focus-visible, select:focus-visible, input:focus-visible { outline: 1px solid #bbb; outline-offset: 1px; }
+.dim { color: var(--dim); }
+.mixer { position: relative; overflow: hidden; background: #000; container-type: size; }
+.stage, .scene, .ovl, .mix-black, .stinger { position: absolute; inset: 0; width: 100%; height: 100%; }
+.scene { overflow: hidden; }
+.scene video { position: absolute; background: #000; }
+.scene video.framed { outline: .3cqw solid #fff; }
+.ovl { z-index: 3; pointer-events: none; overflow: hidden; }
+.stinger { z-index: 4; object-fit: cover; pointer-events: none; }
+.mix-black { background: #000; z-index: 5; opacity: 0; pointer-events: none; }
+
+/* 자막 · 타이틀 (크기는 화면 너비 기준이라 어디서나 같은 비율) */
+.o { position: absolute; color: #fff; font-family: 'Pretendard', 'Segoe UI', 'Malgun Gothic', sans-serif; white-space: pre; line-height: 1.3; }
+.o-lower { left: 5cqw; bottom: 9cqh; border-left: .7cqw solid var(--accent); }
+.o-lower .name { background: #111e; padding: .5cqw 2cqw; font-size: 3cqw; font-weight: 700; }
+.o-lower .sub { background: #eee; color: #111; padding: .3cqw 2cqw; font-size: 1.7cqw; width: fit-content; }
+.o-bug { right: 2.5cqw; top: 4cqh; }
+.o-bug .bug { background: var(--accent); padding: .3cqw 1.4cqw; font-size: 1.8cqw; font-weight: 800; }
+.o-ticker { left: 0; right: 0; bottom: 0; height: 4.2cqw; display: flex; background: #111e; font-size: 2cqw; line-height: 4.2cqw; }
+.o-ticker .tag { background: var(--accent); padding: 0 1.6cqw; font-weight: 800; }
+.o-ticker .lane { flex: 1; overflow: hidden; container-type: inline-size; }
+.o-ticker .run { display: inline-block; padding-left: 100cqw; animation: run linear infinite; }
+@keyframes run { to { transform: translateX(-100%); } }
+.o-score { left: 2.5cqw; top: 4cqh; display: flex; font-size: 2.2cqw; font-weight: 700; }
+.o-score div { padding: .4cqw 1.4cqw; background: #111e; }
+.o-score .team { border-bottom: .4cqw solid var(--accent); }
+.o-score .num { background: #eee; color: #111; min-width: 4cqw; text-align: center; border-right: 1px solid #999; }
+.o-card { inset: 0; display: flex; flex-direction: column; justify-content: center; align-items: center; background: #101010ee; text-align: center; }
+.o-card .name { font-size: 6cqw; font-weight: 800; border-bottom: .5cqw solid var(--accent); padding: 0 2cqw 1cqw; }
+.o-card .sub { font-size: 2.6cqw; margin-top: 1.5cqw; color: #ccc; }
+.o-clock, .o-countdown { right: 2.5cqw; bottom: 9cqh; background: #111e; border-top: .4cqw solid var(--accent); padding: .3cqw 1.4cqw; text-align: center; }
+.o-countdown { left: 50%; right: auto; bottom: auto; top: 4cqh; transform: translateX(-50%); }
+.o .time { font: 700 3cqw Consolas, monospace; }
+.o-clock .sub, .o-countdown .sub { font-size: 1.4cqw; }
+.o-image, .o-video { inset: 0; }
+.o .media { width: 100%; height: 100%; object-fit: contain; }
+
+/* 스위처 */
+.sw { display: flex; flex-direction: column; height: 100vh; overflow: hidden; }
+.top, .controls { display: flex; align-items: center; gap: 6px; padding: 6px 10px; background: var(--panel); white-space: nowrap; flex: none; }
+.top { border-bottom: 1px solid #000; }
+.controls { border-top: 1px solid #000; overflow-x: auto; }
+.code { font: 600 20px Consolas, 'Cascadia Mono', monospace; letter-spacing: 3px; margin-right: 10px; }
+.spacer { flex: 1; }
+.work { flex: 1; min-height: 0; display: flex; }
+.board { flex: 1; min-width: 0; overflow: auto; padding: 6px; }
+.stage-area { max-width: calc((100vh - 260px) * 3.4); margin: 0 auto; }
+.monitors { display: grid; grid-template-columns: 1fr 1fr; gap: 6px; }
+.monitor, .tile { border: 2px solid #2e2e2e; background: #000; min-width: 0; }
+.view { position: relative; aspect-ratio: 16/9; overflow: hidden; }
+.view > video, .view > .mixer { position: absolute; inset: 0; width: 100%; height: 100%; object-fit: contain; }
+.label { height: 22px; display: flex; align-items: center; gap: 4px; padding: 0 3px 0 7px; background: #2a2a2a; font-size: 12px; font-weight: 600; white-space: pre; overflow: hidden; }
+.label .text { flex: 1; overflow: hidden; text-overflow: ellipsis; }
+.label button { padding: 0 5px; font-size: 10px; height: 17px; flex: none; }
+.label button.on { background: #e0a32e; border-color: #e0a32e; color: #111; }
+.label button.off { background: #111; color: var(--dim); text-decoration: line-through; }
+.tile { cursor: pointer; }
+.monitor.pvw, .tile.is-pvw { border-color: var(--pvw); }
+.monitor.pvw > .label, .tile.is-pvw .label { background: var(--pvw); color: #fff; }
+.monitor.pgm, .tile.is-pgm { border-color: var(--pgm); }
+.monitor.pgm > .label, .tile.is-pgm .label { background: var(--pgm); color: #fff; }
+.shotbar { display: flex; flex-wrap: wrap; align-items: center; gap: 6px; padding: 7px 0; }
+.grid { display: grid; grid-template-columns: repeat(auto-fill, minmax(170px, 1fr)); gap: 4px; }
+.add-input { border-style: dashed; color: var(--dim); min-height: 80px; }
+.empty { position: absolute; inset: 0; display: grid; place-items: center; color: #4a4a4a; font-size: 12px; }
+.meter { position: absolute; z-index: 10; left: 3px; bottom: 3px; width: 4px; height: 0; max-height: 75%; background: #35c15f; }
+.kick { position: absolute; z-index: 11; top: 3px; right: 3px; padding: 0 7px; font-size: 11px; opacity: 0; }
+.tile:hover .kick, .kick:focus-visible { opacity: 1; }
+.side { width: 300px; flex: none; display: flex; flex-direction: column; border-left: 1px solid #000; background: #1c1c1c; min-height: 0; }
+.side h3 { font-size: 12px; color: var(--dim); font-weight: 600; padding: 10px 10px 6px; }
+.titles { flex: 1; overflow: auto; padding: 0 8px; }
+.title-row { display: flex; gap: 4px; margin-bottom: 4px; align-items: stretch; }
+.title-row .go { flex: 1; min-width: 0; text-align: left; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; border-left: 4px solid #555; }
+.title-row .go.on { background: #3a2a10; border-left-color: #e0a32e; }
+.title-row button small { color: var(--dim); margin-right: 8px; }
+.side .foot { padding: 8px; border-top: 1px solid #000; display: flex; flex-wrap: wrap; gap: 4px; }
+.side .foot select { flex: 1; }
+.fx { display: grid; grid-template-columns: 1fr 1fr; gap: 4px; padding: 0 8px 8px; }
+button.on { background: #555; box-shadow: inset 0 -3px 0 #e0a32e; }
+.controls button, .controls select { height: 34px; }
+.controls .big { width: 90px; flex: none; font-weight: 700; font-size: 15px; background: #d6d6d6; color: #111; border-color: #d6d6d6; box-shadow: none; }
+.controls .big:hover { background: #fff; }
+.controls .big:active { background: #aaa; }
+.group { display: flex; }
+.group button { border-radius: 0; margin-left: -1px; }
+.controls button.ftb.on { background: var(--pgm); border-color: var(--pgm); color: #fff; box-shadow: none; }
+#clock { font: 15px Consolas, 'Cascadia Mono', monospace; color: var(--dim); }
+dialog { margin: auto; background: var(--panel); color: inherit; border: 1px solid #555; border-radius: 3px; padding: 18px; width: 440px; max-height: 85vh; }
+dialog::backdrop { background: #000a; }
+dialog p { margin-top: 6px; }
+.keys { display: grid; grid-template-columns: 1fr auto; gap: 4px 16px; align-items: center; margin: 12px 0; }
+.keys button { min-width: 110px; padding: 2px 10px; }
+.keys input { width: 250px; }
+.keys input[type=color] { padding: 0; height: 30px; }
+@media (max-width: 900px) { .side { width: 230px; } }
+
+/* 공유 페이지, 앱 설정 */
+.share { max-width: 440px; margin: 0 auto; padding: 40px 18px; display: flex; flex-direction: column; gap: 10px; }
+.share h2 { font-size: 17px; font-weight: 600; margin-bottom: 6px; }
+.share input, .share select, .share button { width: 100%; padding: 10px; }
+#code.entry { font: 28px Consolas, monospace; letter-spacing: 10px; text-align: center; }
+.share video { width: 100%; aspect-ratio: 16/9; background: #000; border: 2px solid #2e2e2e; }
+.share video.pvw { border-color: var(--pvw); }
+.share video.pgm { border-color: var(--pgm); }
+.share .primary { background: #d6d6d6; color: #111; border-color: #d6d6d6; font-weight: 600; }
+[hidden] { display: none !important; }

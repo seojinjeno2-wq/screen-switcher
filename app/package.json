@@ -1,0 +1,46 @@
+{
+  "name": "switcher-app",
+  "version": "1.0.0",
+  "private": true,
+  "main": "main.js",
+  "description": "화면 스위처",
+  "author": "seojin",
+  "scripts": {
+    "start": "electron .",
+    "dist": "electron-builder --win portable --x64"
+  },
+  "dependencies": {
+    "ffmpeg-static": "^5.2.0"
+  },
+  "devDependencies": {
+    "electron": "^45.7.0",
+    "electron-builder": "^26.18.0"
+  },
+  "build": {
+    "appId": "local.screen.switcher",
+    "productName": "Switcher",
+    "files": [
+      "main.js",
+      "preload.js",
+      "setup.html",
+      "setup.js",
+      "style.css",
+      "input.ps1"
+    ],
+    "extraResources": [
+      {
+        "from": "node_modules/ffmpeg-static/ffmpeg.exe",
+        "to": "ffmpeg.exe"
+      }
+    ],
+    "win": {
+      "target": [
+        "portable"
+      ],
+      "sign": false
+    },
+    "portable": {
+      "artifactName": "Switcher.exe"
+    }
+  }
+}

@@ -1,0 +1,18 @@
+<!doctype html>
+<html lang="ko">
+<head><meta charset="utf-8"><meta http-equiv="Content-Security-Policy" content="default-src 'none'; style-src 'self'; script-src 'self'"><title>연결 설정</title><link rel="stylesheet" href="style.css"></head>
+<body>
+<main class="share">
+  <h2>연결 설정</h2>
+  <form id="form" class="share" style="padding:0">
+    <label for="server">서버 주소</label>
+    <input id="server" required>
+    <label for="password">비밀번호 (Render의 APP_PASSWORD와 같게)</label>
+    <input id="password" type="password">
+    <button class="primary">연결</button>
+  </form>
+  <p id="notice"></p>
+</main>
+<script src="setup.js"></script>
+</body>
+</html>
