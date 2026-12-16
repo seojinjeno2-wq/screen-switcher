@@ -10,8 +10,8 @@ const PORT = Number(process.env.PORT || 3000);
 const PUBLIC = path.join(__dirname, 'public');
 const MAX_SLOTS = 24;
 const LAYOUTS = ['full', 'pip', 'split', 'quad'];
-const ASSET_TYPES = ['image/png', 'image/jpeg', 'image/gif', 'image/webp', 'video/webm'];
-const ASSET_MAX = 20e6, ROOM_MAX = 80e6, TOTAL_MAX = 200e6;
+const ASSET_TYPES = ['image/png', 'image/jpeg', 'image/gif', 'image/webp', 'video/webm', 'video/mp4', 'video/quicktime', 'video/x-msvideo', 'video/avi'];
+const ASSET_MAX = 200e6, ROOM_MAX = 500e6, TOTAL_MAX = 1e9;
 // 설정하면 이 비밀번호를 아는 앱만 스위처(방)를 만들 수 있습니다.
 const APP_PASSWORD = process.env.APP_PASSWORD || '';
 const digest = (s) => crypto.createHash('sha256').update(String(s)).digest();
