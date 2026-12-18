@@ -1,5 +1,6 @@
 'use strict';
 const { app, BrowserWindow, ipcMain, globalShortcut, safeStorage, session, dialog, Menu, desktopCapturer, screen, shell } = require('electron');
+const { autoUpdater } = require('electron-updater');
 const fs = require('fs');
 const path = require('path');
 const { spawn } = require('child_process');
@@ -355,6 +356,19 @@ else {
     sharedDisplay = screen.getPrimaryDisplay(); // 모니터를 고르기 전 기본값
     registerShortcuts();
     if (configured) openMain(); else openSetup();
+
+    // 자동 업데이트
+    autoUpdater.autoDownload = true;
+    autoUpdater.autoInstallOnAppQuit = true;
+    autoUpdater.on('update-downloaded', (info) => {
+      const answer = dialog.showMessageBoxSync(win, {
+        type: 'info', buttons: ['지금 업데이트', '나중에'], defaultId: 0, cancelId: 1, noLink: true,
+        message: `새 버전 (v${info.version})이 준비되었습니다.`,
+        detail: '지금 업데이트하면 앱이 재시작됩니다.',
+      });
+      if (answer === 0) autoUpdater.quitAndInstall();
+    });
+    autoUpdater.checkForUpdates().catch(() => {});
   });
   app.on('will-quit', () => { globalShortcut.unregisterAll(); endControl(); stopCast(); });
   app.on('window-all-closed', () => app.quit());
