@@ -312,12 +312,20 @@ async function initStreaming() {
 
 // ===== 화면 =====
 let tiles = [];
+let tileSlotMap = {};
+let lastTileKey = '';
+
 function buildTiles() {
   // 연결된 슬롯만 표시 (빈 슬롯 숨김)
   const activeSlots = [];
   for (let i = 1; i <= state.slots; i++) {
     if (bySlot(i) || streamOf(i)) activeSlots.push(i);
   }
+  // 슬롯 목록이 안 바뀌었으면 DOM 재구성 안 함
+  const key = activeSlots.join(',');
+  if (key === lastTileKey) return;
+  lastTileKey = key;
+
   tiles = [];
   const tileMap = {};
   activeSlots.forEach((slot) => {
@@ -328,7 +336,6 @@ function buildTiles() {
     tile.onclick = () => select(slot);
     tile.querySelector('.audio').onclick = (e) => { e.stopPropagation(); cycleAudio(slot); };
     tile.querySelector('.ctl').onclick = (e) => { e.stopPropagation(); openControl(bySlot(slot)); };
-    // 우클릭 메뉴
     tile.oncontextmenu = (e) => { e.preventDefault(); showTileMenu(e, slot); };
     tiles.push(tile);
     tileMap[slot] = tile;
@@ -336,8 +343,6 @@ function buildTiles() {
   $('tiles').replaceChildren(...tiles);
   tileSlotMap = tileMap;
 }
-
-let tileSlotMap = {};
 
 // 우클릭 메뉴
 function showTileMenu(e, slot) {
