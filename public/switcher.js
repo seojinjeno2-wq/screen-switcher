@@ -170,7 +170,8 @@ function removeLocal(id) {
   renderLocals();
 }
 function renderLocals() {
-  render(); // 로컬 소스 변경 시 타일 재구성
+  lastTileKey = ''; // 로컬 소스 변경 시 타일 재구성 강제
+  scheduleRender();
 }
 $('addCam').onclick = async () => {
   try {
@@ -377,17 +378,28 @@ function showTileMenu(e, slot) {
 }
 function closeTileMenu() { document.getElementById('tileMenu')?.remove(); }
 
+let renderPending = false;
+function scheduleRender() {
+  if (renderPending) return;
+  renderPending = true;
+  requestAnimationFrame(() => { renderPending = false; render(); });
+}
+
 function render() {
-  buildTiles(); // 연결 변경 시 타일 재구성
+  buildTiles();
   const pvw = shotSlots(state.pvw), pgm = shotSlots(state.pgm);
   tiles.forEach((tile) => {
     const slot = +tile.dataset.slot, s = bySlot(slot), stream = streamOf(slot), v = tile.querySelector('video');
     if (v.srcObject !== stream) v.srcObject = stream;
-    tile.querySelector('.text').textContent = s?.name || '';
+    const text = s?.name || '';
+    const textEl = tile.querySelector('.text');
+    if (textEl.textContent !== text) textEl.textContent = text;
     tile.querySelector('.ctl').hidden = !s?.control;
     const a = tile.querySelector('.audio'), mode = state.audio[slot];
-    a.textContent = mode === 'on' ? '켬' : mode === 'off' ? '끔' : '자동';
-    a.className = `audio ${mode || ''}`;
+    const modeText = mode === 'on' ? '켬' : mode === 'off' ? '끔' : '자동';
+    if (a.textContent !== modeText) a.textContent = modeText;
+    const modeClass = `audio ${mode || ''}`;
+    if (a.className !== modeClass) a.className = modeClass;
     tile.classList.toggle('is-pvw', pvw.includes(slot));
     tile.classList.toggle('is-pgm', pgm.includes(slot));
   });
@@ -676,20 +688,19 @@ addEventListener('pointerdown', () => { audioCtx.resume(); pgmMixer.resume(); })
   receiver = createReceiver({
     iceServers: config.iceServers,
     signal: (to, data) => link.send({ type: 'signal', to, data }),
-    onStream: (id, stream) => { streams.set(id, stream); attach(id); render(); },
+    onStream: (id, stream) => { streams.set(id, stream); attach(id); lastTileKey = ''; scheduleRender(); },
     onGone: (id) => {
       const s = sources.find((x) => x.id === id);
       streams.delete(id);
       if (s) { pvwMixer.remove(s.slot); pgmMixer.remove(s.slot); meters.delete(s.slot); }
-      render();
+      lastTileKey = ''; scheduleRender();
     },
   });
   link = connect({
     hello: () => ({ role: 'host', ...room, password }),
     onMessage,
-    onDown: () => { $('status').textContent = '재연결 중'; receiver.reset(); sources = []; render(); },
+    onDown: () => { $('status').textContent = '재연결 중'; receiver.reset(); sources = []; lastTileKey = ''; render(); },
   });
-  buildTiles();
   render();
   listDevices();
   navigator.mediaDevices.addEventListener('devicechange', listDevices);
