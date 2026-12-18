@@ -665,6 +665,7 @@ addEventListener('pointerdown', () => { audioCtx.resume(); pgmMixer.resume(); })
     native.onAction((a) => link && run(a));
     $('settings').hidden = $('globalHelp').hidden = false;
     $('settings').onclick = () => native.openSettings();
+    if (native.openShare) { $('openShare').hidden = false; $('openShare').onclick = () => native.openShare(); }
     initStreaming();
   }
   receiver = createReceiver({
