@@ -13,14 +13,19 @@ jobs:
       - uses: actions/setup-node@v4
         with:
           node-version: 20
+      - name: Set version from run number
+        shell: bash
+        run: |
+          cd app
+          node -e "const p=require('./package.json'); p.version='1.0.${{ github.run_number }}'; require('fs').writeFileSync('package.json',JSON.stringify(p,null,2)+'\n')"
       - run: npm install
         working-directory: app
-      - run: npx electron-builder --win nsis --x64
+      - run: npx electron-builder --win nsis --x64 --publish never
         working-directory: app
       - uses: actions/upload-artifact@v4
         with:
           name: Switcher-Setup
           path: app/dist/Switcher-Setup.exe
-      - run: gh release create "v${{ github.run_number }}" app/dist/Switcher-Setup.exe --title "Switcher v${{ github.run_number }}" --notes "Switcher Windows 설치 파일"
+      - run: gh release create "v1.0.${{ github.run_number }}" app/dist/Switcher-Setup.exe app/dist/latest.yml --title "Switcher v1.0.${{ github.run_number }}" --notes "Switcher Windows 설치 파일"
         env:
           GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
