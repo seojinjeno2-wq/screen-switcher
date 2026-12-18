@@ -49,8 +49,21 @@ function serverOrigin(text) {
 }
 
 const isHost = () => config.role !== 'guest';
-const mainUrl = () => `${config.server}/${isHost() ? '' : 'share'}`;
+const mainUrl = () => `${config.server}/`;
 const openMain = () => win.loadURL(mainUrl()).catch(() => openSetup('서버에 연결할 수 없습니다. 주소와 인터넷을 확인하세요.'));
+let shareWin = null;
+function openShareWindow() {
+  if (shareWin && !shareWin.isDestroyed()) { shareWin.focus(); return; }
+  shareWin = new BrowserWindow({
+    width: 500, height: 600, minWidth: 400, minHeight: 500, backgroundColor: '#161616', title: '화면 공유',
+    webPreferences: {
+      preload: path.join(__dirname, 'preload.js'),
+      contextIsolation: true, sandbox: true, nodeIntegration: false, backgroundThrottling: false,
+    },
+  });
+  shareWin.loadURL(`${config.server}/share`);
+  shareWin.on('closed', () => { shareWin = null; });
+}
 function openSetup(message = '') {
   notice = message;
   win.loadURL(SETUP_URL);
@@ -73,6 +86,7 @@ ipcMain.handle('save', async (e, data) => {
   openMain();
 });
 ipcMain.on('open-settings', (e, message) => { if (fromServer(e)) openSetup(String(message || '')); });
+ipcMain.on('open-share', (e) => { if (fromServer(e)) openShareWindow(); });
 
 // ================= 원격 조종 (참가자 모드) =================
 let sharedDisplay = null, controlOn = false, bar = null, helper = null;
